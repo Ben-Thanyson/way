@@ -32,6 +32,11 @@ const firebaseConfig = {
   measurementId: "G-QSXH4THL1E"
 };
 
+// ==========================================================================
+// CONFIGURAÇÃO OFICIAL DA GEMINI API
+// ==========================================================================
+const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 // ==========================================================================
 // INICIALIZAÇÃO DO FIREBASE E PDF.JS
@@ -316,13 +321,13 @@ function refreshIcons() {
   }
 }
 
-function showToast(message, type = "info", duration = 4000) {
+function showToast(message, type = "info", duration = 4500) {
   const container = $("toast-container");
   if (!container) return;
 
   const toast = document.createElement("div");
   toast.className = `toast-item toast-${type}`;
-  toast.innerHTML = `<span class="flex-1">${escapeHTML(message)}</span>`;
+  toast.innerHTML = `<span class="flex-1 break-words">${escapeHTML(message)}</span>`;
   container.appendChild(toast);
 
   setTimeout(() => {
@@ -337,7 +342,6 @@ function calculateStreak(dailyMinutes = {}) {
   const todayKey = getTodayKey();
   const yesterdayKey = getDateKeyOffset(-1);
 
-  // Calcula ofensiva atual (conta hoje se >= 120 min, senão começa de ontem)
   let currentStreak = 0;
   let offset = (dailyMinutes[todayKey] || 0) >= DAILY_GOAL_MINUTES ? 0 : -1;
 
@@ -350,7 +354,6 @@ function calculateStreak(dailyMinutes = {}) {
     }
   }
 
-  // Calcula maior ofensiva histórica
   const qualifiedDates = Object.keys(dailyMinutes)
     .filter((k) => (dailyMinutes[k] || 0) >= DAILY_GOAL_MINUTES)
     .sort();
@@ -411,8 +414,8 @@ function createInitialUserData(name, email, modality) {
       completedCycles: 0
     },
     subjects,
-    reviewQueue: [], // [{ subjectId, topicId, addedAt }]
-    questionLogs: [], // [{ id, date, subjectId, subjectName, topicId, topicName, total, correct }]
+    reviewQueue: [],
+    questionLogs: [],
     achievements: [],
     spiritualPasswordHash: "",
     meditations: [],
@@ -426,7 +429,6 @@ async function loadUserData(uid) {
 
   if (snap.exists()) {
     const data = snap.data();
-    // Garante compatibilidade com futuras atualizações da plataforma
     return {
       ...createInitialUserData(
         data.profile?.name || "Estudante",
@@ -469,7 +471,7 @@ async function saveUserData(partialUpdate = null) {
     }
   } catch (err) {
     console.error("Erro ao salvar no Firestore:", err);
-    showToast("Não foi possível sincronizar na nuvem. Verifique sua conexão.", "error");
+    showToast(`Erro ao sincronizar no Firestore: ${err.message}`, "error", 7000);
   }
 }
 
@@ -569,7 +571,6 @@ function setupAuthUI() {
     updateSlotsIndicator();
   });
 
-  // Botões "Mostrar / Ocultar senha" em toda a aplicação
   document.addEventListener("click", (e) => {
     const btn = e.target.closest(".toggle-password-btn");
     if (!btn) return;
@@ -584,7 +585,6 @@ function setupAuthUI() {
     refreshIcons();
   });
 
-  // Submit Login
   loginForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     showAuthError("");
@@ -608,7 +608,6 @@ function setupAuthUI() {
     }
   });
 
-  // Submit Cadastro (verifica limite de 3 contas no Firestore)
   registerForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     showAuthError("");
@@ -650,7 +649,6 @@ function setupAuthUI() {
     }
   });
 
-  // Logout
   $("btn-logout")?.addEventListener("click", async () => {
     if (state.timer.running) {
       pauseTimer();
@@ -707,10 +705,8 @@ function navigateTo(viewName) {
   const titleEl = $("current-view-title");
   if (titleEl) titleEl.textContent = VIEW_TITLES[viewName] || "Way";
 
-  // Fecha sidebar no mobile
   closeMobileSidebar();
 
-  // Atualiza view específica
   if (viewName === "dashboard") renderDashboard();
   if (viewName === "study") renderStudyView();
   if (viewName === "subjects") renderSubjectsView();
@@ -800,7 +796,7 @@ function getSubjectPerformanceList() {
       ...item,
       accuracy: Math.round((item.correct / item.total) * 100)
     }))
-    .sort((a, b) => a.accuracy - b.accuracy); // Menor acerto primeiro (maior dificuldade)
+    .sort((a, b) => a.accuracy - b.accuracy);
 }
 
 function getAllFlashcards(filterSubjectId = "all") {
@@ -847,7 +843,6 @@ function renderShellMeta() {
   const { currentStreak } = calculateStreak(stats.dailyMinutes || {});
   $("sidebar-streak").textContent = currentStreak;
 
-  // Atalho do Google Drive no header
   const driveHeader = $("header-drive-link");
   if (settings.driveFolderUrl) {
     driveHeader.href = settings.driveFolderUrl;
@@ -858,7 +853,6 @@ function renderShellMeta() {
     driveHeader.classList.remove("inline-flex");
   }
 
-  // Frase de paz do dia
   const dayIndex = new Date().getDate() % PEACE_QUOTES.length;
   $("daily-peace-quote").textContent = PEACE_QUOTES[dayIndex];
 }
@@ -883,7 +877,6 @@ function renderDashboard() {
 
   $("dash-streak-days").textContent = currentStreak;
 
-  // Ciclo 3:1 no dashboard
   const step = cycleState.step || 0;
   const dots = $("dash-cycle-indicator").querySelectorAll(".cycle-dot");
   dots.forEach((dot, idx) => {
@@ -897,7 +890,6 @@ function renderDashboard() {
       ? `Próximo: Bloco ${step + 1} (Conteúdo Novo)`
       : "Próximo: Bloco 4 (Revisão Sequencial ou Direcionada)";
 
-  // Próximo passo
   const nextStepBody = $("dash-next-step-body");
   if (step < 3) {
     nextStepBody.innerHTML = `
@@ -925,16 +917,12 @@ function renderDashboard() {
     `;
   }
 
-  // Questões & Precisão
   const totalQ = stats.totalQuestions || 0;
   const totalC = stats.totalCorrect || 0;
   $("dash-accuracy-rate").textContent = totalQ > 0 ? `${Math.round((totalC / totalQ) * 100)}%` : "--%";
   $("dash-questions-summary").textContent = `${totalQ} questões registradas (${totalC} acertos)`;
-
-  // Conquistas
   $("dash-achievements-count").textContent = `${achievements.length} / ${ACHIEVEMENTS_CATALOG.length}`;
 
-  // Integrações status
   const driveStatus = $("dash-drive-status");
   if (settings.driveFolderUrl) {
     driveStatus.innerHTML = `<a href="${escapeHTML(settings.driveFolderUrl)}" target="_blank" rel="noopener noreferrer" class="text-way-700 font-semibold hover:underline">Conectada ↗</a>`;
@@ -944,10 +932,9 @@ function renderDashboard() {
 
   const aiStatus = $("dash-ai-status");
   aiStatus.innerHTML = settings.geminiApiKey
-    ? `<span class="text-way-700 font-semibold">Chave ativa</span>`
+    ? `<span class="text-way-700 font-semibold">Chave ativa (${GEMINI_MODEL})</span>`
     : `<span class="text-amber-600 font-semibold">Pendente</span>`;
 
-  // Diagnóstico de Desempenho por Matéria
   const diagContainer = $("dash-diagnostics-list");
   const perfList = getSubjectPerformanceList();
 
@@ -1043,7 +1030,6 @@ function populateTopicSelect(subjectSelectId, topicSelectId, emptyLabel = "Selec
 function renderStudyView() {
   if (!state.userData) return;
 
-  // Pills do ciclo 3:1
   const step = state.userData.cycleState?.step || 0;
   const pills = $("study-cycle-steps").querySelectorAll(".cycle-pill");
   pills.forEach((pill, idx) => {
@@ -1057,7 +1043,6 @@ function renderStudyView() {
   populateTopicSelect("study-subject-select", "study-topic-select");
   renderStudyPrepPreview();
 
-  // Botão Drive
   const driveBtn = $("study-drive-btn");
   if (state.userData.settings?.driveFolderUrl) {
     driveBtn.href = state.userData.settings.driveFolderUrl;
@@ -1220,14 +1205,12 @@ async function finishStudyBlock() {
     override === "review-weak" ||
     (override === "auto" && step === 3);
 
-  // Atualiza tempo diário e total
   const todayKey = getTodayKey();
   if (!state.userData.stats.dailyMinutes) state.userData.stats.dailyMinutes = {};
   const prevToday = state.userData.stats.dailyMinutes[todayKey] || 0;
   state.userData.stats.dailyMinutes[todayKey] = prevToday + elapsedMin;
   state.userData.stats.totalMinutes = (state.userData.stats.totalMinutes || 0) + elapsedMin;
 
-  // Atualiza fila de revisão e tópico estudado
   if (sId && tId) {
     const subj = state.userData.subjects.find((s) => s.id === sId);
     const topic = subj?.topics?.find((t) => t.id === tId);
@@ -1237,7 +1220,6 @@ async function finishStudyBlock() {
     }
 
     if (!isReview) {
-      // Adiciona à fila sequencial se ainda não estiver nela
       const exists = state.userData.reviewQueue.some(
         (q) => q.subjectId === sId && q.topicId === tId
       );
@@ -1249,13 +1231,11 @@ async function finishStudyBlock() {
         });
       }
     } else if (override !== "review-weak" && state.userData.reviewQueue.length > 0) {
-      // Move o 1º item revisado para o fim da fila sequencial
       const first = state.userData.reviewQueue.shift();
       state.userData.reviewQueue.push({ ...first, reviewedAt: new Date().toISOString() });
     }
   }
 
-  // Avança o ciclo 3:1
   state.userData.cycleState.completedBlocks = (state.userData.cycleState.completedBlocks || 0) + 1;
   if (step === 3) {
     state.userData.cycleState.step = 0;
@@ -1308,7 +1288,6 @@ function setupStudyEvents() {
     }
   });
 
-  // Registro de Questões Externas
   $("question-log-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const sId = $("study-subject-select").value;
@@ -1342,7 +1321,6 @@ function setupStudyEvents() {
       correct
     });
 
-    // Mantém histórico enxuto e seguro no documento
     if (state.userData.questionLogs.length > 300) {
       state.userData.questionLogs = state.userData.questionLogs.slice(0, 300);
     }
@@ -1551,7 +1529,6 @@ function setupSubjectsEvents() {
     showToast(editId ? "Tópico atualizado!" : "Tópico adicionado!", "success");
   });
 
-  // Delegação de cliques nos cards de matérias
   $("subjects-grid")?.addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-action]");
     if (!btn) return;
@@ -1590,7 +1567,6 @@ function setupSubjectsEvents() {
     }
   });
 
-  // Modal de Extração de Edital com IA
   $("btn-open-edital-modal")?.addEventListener("click", () => {
     $("edital-preview-box").classList.add("hidden");
     $("btn-confirm-edital-import").classList.add("hidden");
@@ -1616,7 +1592,7 @@ function setupSubjectsEvents() {
     } catch (err) {
       console.error(err);
       $("edital-pdf-status").textContent = "Erro ao ler PDF.";
-      showToast("Não foi possível ler este PDF. Tente colar o texto manualmente.", "error");
+      showToast(`Erro ao ler PDF: ${err.message}`, "error", 7000);
     }
   });
 
@@ -1662,7 +1638,7 @@ ${rawText.slice(0, 28000)}`;
 
       const parsed = await callGeminiJSON(prompt, apiKey);
       if (!parsed || !Array.isArray(parsed.subjects) || parsed.subjects.length === 0) {
-        throw new Error("Nenhuma matéria identificada.");
+        throw new Error("A IA respondeu, mas nenhuma matéria foi identificada no texto enviado.");
       }
 
       state.extractedEdital = parsed.subjects;
@@ -1680,8 +1656,8 @@ ${rawText.slice(0, 28000)}`;
       $("btn-confirm-edital-import").classList.remove("hidden");
       showToast(`${parsed.subjects.length} matérias extraídas com sucesso!`, "success");
     } catch (err) {
-      console.error(err);
-      showToast("Erro ao processar edital com a Gemini API. Verifique sua chave e tente novamente.", "error");
+      console.error("Erro Gemini API (Edital):", err);
+      showToast(`Erro Gemini API: ${err.message}`, "error", 9000);
     } finally {
       btn.disabled = false;
       btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>Analisar com IA</span>`;
@@ -1736,41 +1712,61 @@ async function extractTextFromPDF(file) {
 }
 
 async function callGeminiAPI(prompt, apiKey) {
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-  let lastError = null;
+  const url = `${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
 
-  for (const model of models) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    try {
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.4,
-            responseMimeType: "application/json"
-          }
-        })
-      });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        lastError = new Error(errData?.error?.message || `HTTP ${response.status}`);
-        if (response.status === 404) continue; // tenta próximo modelo
-        throw lastError;
-      }
-
-      const data = await response.json();
-      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!text) throw new Error("Resposta vazia da Gemini API.");
-      return text;
-    } catch (err) {
-      lastError = err;
-    }
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.4,
+          responseMimeType: "application/json"
+        }
+      })
+    });
+  } catch (networkErr) {
+    throw new Error(`Falha de rede ao conectar à API do Google: ${networkErr.message}`);
   }
 
-  throw lastError || new Error("Falha ao chamar Gemini API.");
+  const rawBody = await response.text();
+  let data = null;
+  try {
+    data = JSON.parse(rawBody);
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const apiErr = data?.error;
+    if (apiErr) {
+      const statusTag = apiErr.status || apiErr.code || response.status;
+      throw new Error(`[${statusTag}] ${apiErr.message || rawBody}`);
+    }
+    throw new Error(`[HTTP ${response.status}] ${rawBody || response.statusText}`);
+  }
+
+  const candidate = data?.candidates?.[0];
+  if (!candidate) {
+    const blockReason = data?.promptFeedback?.blockReason;
+    if (blockReason) {
+      throw new Error(`Conteúdo bloqueado pela API do Google (${blockReason}).`);
+    }
+    throw new Error("A API do Google retornou uma resposta sem conteúdo (candidates vazio).");
+  }
+
+  if (candidate.finishReason && candidate.finishReason !== "STOP" && candidate.finishReason !== "MAX_TOKENS") {
+    throw new Error(`Geração interrompida pela API do Google (finishReason: ${candidate.finishReason}).`);
+  }
+
+  const text = candidate.content?.parts?.map((p) => p.text || "").join("") || "";
+  if (!text.trim()) {
+    throw new Error("A API do Google retornou texto vazio.");
+  }
+
+  return text;
 }
 
 async function callGeminiJSON(prompt, apiKey) {
@@ -1780,7 +1776,18 @@ async function callGeminiJSON(prompt, apiKey) {
     .replace(/^```\s*/i, "")
     .replace(/```\s*$/i, "")
     .trim();
-  return JSON.parse(cleaned);
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    // Tenta extrair o primeiro objeto JSON válido caso haja texto extra ao redor
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error(`A resposta da IA não veio em JSON válido. Início recebido: "${cleaned.slice(0, 120)}..."`);
+  }
 }
 
 async function sendToGeminiNotebook(subject, topic = null) {
@@ -1875,7 +1882,6 @@ function renderReverseStudyOutput(rs) {
   });
 }
 
-// --- Web Speech API (TTS para Resumo em Áudio) ---
 function speakText(text, rate = 1) {
   if (!("speechSynthesis" in window)) {
     showToast("Seu navegador não suporta síntese de voz (Web Speech API).", "warning");
@@ -1892,7 +1898,9 @@ function speakText(text, rate = 1) {
   utterance.rate = Number(rate) || 1;
 
   const voices = window.speechSynthesis.getVoices();
-  const ptVoice = voices.find((v) => v.lang.toLowerCase().includes("pt-br")) || voices.find((v) => v.lang.toLowerCase().startsWith("pt"));
+  const ptVoice =
+    voices.find((v) => v.lang.toLowerCase().includes("pt-br")) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith("pt"));
   if (ptVoice) utterance.voice = ptVoice;
 
   state.tts.utterance = utterance;
@@ -1900,7 +1908,6 @@ function speakText(text, rate = 1) {
 }
 
 function setupNotebookEvents() {
-  // Fluxo 1
   $("nb-flow1-subject")?.addEventListener("change", () => {
     populateTopicSelect("nb-flow1-subject", "nb-flow1-topic", "Todos os tópicos da matéria");
     syncFlow1NotebookLink();
@@ -1931,7 +1938,6 @@ function setupNotebookEvents() {
     showToast("Link do Gemini Notebook salvo na matéria!", "success");
   });
 
-  // Fluxo 2 (Estudo Reverso)
   $("rev-subject-select")?.addEventListener("change", () => {
     populateTopicSelect("rev-subject-select", "rev-topic-select", "Selecione um tópico...");
     loadSavedReverseStudy();
@@ -1951,7 +1957,7 @@ function setupNotebookEvents() {
     } catch (err) {
       console.error(err);
       $("rev-pdf-status").textContent = "Não foi possível extrair texto deste PDF.";
-      showToast("Erro ao ler o PDF. Você pode colar o texto manualmente abaixo.", "error");
+      showToast(`Erro ao ler o PDF: ${err.message}`, "error", 7000);
     }
   });
 
@@ -2008,7 +2014,7 @@ ${sourceText.slice(0, 28000)}`;
 
       const result = await callGeminiJSON(prompt, apiKey);
       if (!result.summary || !Array.isArray(result.flashcards)) {
-        throw new Error("Formato inesperado retornado pela IA.");
+        throw new Error("A resposta da IA não continha os campos esperados (summary e flashcards).");
       }
 
       topic.reverseStudy = {
@@ -2025,8 +2031,8 @@ ${sourceText.slice(0, 28000)}`;
       renderReverseStudyOutput(topic.reverseStudy);
       showToast("Estudo Reverso (Resumo + Áudio + 10 Flashcards) gerado e salvo na nuvem!", "success");
     } catch (err) {
-      console.error(err);
-      showToast("Falha ao gerar com a Gemini API. Confira sua chave em Configurações.", "error");
+      console.error("Erro Gemini API (Estudo Reverso):", err);
+      showToast(`Erro Gemini API: ${err.message}`, "error", 9000);
     } finally {
       btn.disabled = false;
       btn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i><span>Gerar Estudo Reverso (Resumo + Áudio + 10 Flashcards)</span>`;
@@ -2034,7 +2040,6 @@ ${sourceText.slice(0, 28000)}`;
     }
   });
 
-  // Abas de resultado do Estudo Reverso
   document.querySelectorAll(".rev-result-tab").forEach((tabBtn) => {
     tabBtn.addEventListener("click", () => {
       const target = tabBtn.dataset.revtab;
@@ -2045,7 +2050,6 @@ ${sourceText.slice(0, 28000)}`;
     });
   });
 
-  // Controles de TTS
   $("btn-tts-play")?.addEventListener("click", () => {
     if (window.speechSynthesis.paused) {
       window.speechSynthesis.resume();
@@ -2077,7 +2081,6 @@ ${sourceText.slice(0, 28000)}`;
 function renderReviewsView() {
   if (!state.userData) return;
 
-  // 1. Fila Sequencial de Revisão
   const queueEl = $("review-queue-list");
   const queue = state.userData.reviewQueue || [];
 
@@ -2104,7 +2107,6 @@ function renderReviewsView() {
       .join("");
   }
 
-  // 2. Revisão Direcionada por Dificuldade
   const weakEl = $("review-weak-list");
   const perfList = getSubjectPerformanceList();
 
@@ -2127,11 +2129,9 @@ function renderReviewsView() {
       .join("");
   }
 
-  // 3. Flashcards Interativos
   populateSubjectSelect("flashcard-filter-subject", false);
   loadFlashcardsDeck($("flashcard-filter-subject").value || "all");
 
-  // 4. Histórico de Questões
   const tbody = $("questions-history-tbody");
   const logs = state.userData.questionLogs || [];
   if (logs.length === 0) {
@@ -2188,7 +2188,6 @@ function renderActiveFlashcard() {
   counterEl.textContent = `${index + 1} / ${list.length}`;
 }
 
-// --- Revisão Relâmpago Surpresa (Guiada por Dificuldade) ---
 function triggerFlashReview(isManual = false) {
   if (!state.userData) return;
 
@@ -2198,7 +2197,6 @@ function triggerFlashReview(isManual = false) {
   let chosenCard = null;
   let reason = "";
 
-  // Tenta pegar flashcard da matéria com menor taxa de acerto
   if (weakest) {
     const weakCards = getAllFlashcards(weakest.subjectId);
     if (weakCards.length > 0) {
@@ -2207,7 +2205,6 @@ function triggerFlashReview(isManual = false) {
     }
   }
 
-  // Fallback para qualquer flashcard salvo
   if (!chosenCard) {
     const allCards = getAllFlashcards("all");
     if (allCards.length > 0) {
@@ -2218,7 +2215,6 @@ function triggerFlashReview(isManual = false) {
     }
   }
 
-  // Fallback quando ainda não há flashcards, mas há matéria com dificuldade
   if (!chosenCard && weakest) {
     chosenCard = {
       subjectName: weakest.subjectName,
@@ -2252,7 +2248,6 @@ function triggerFlashReview(isManual = false) {
 
 function startFlashReviewScheduler() {
   stopFlashReviewScheduler();
-  // Dispara surpresa a cada ~22 minutos enquanto o usuário está na plataforma
   const intervalMs = (18 + Math.floor(Math.random() * 8)) * 60 * 1000;
   state.flashReview.schedulerId = setInterval(() => {
     const modalOpen = !$("flash-review-modal").classList.contains("hidden");
@@ -2296,7 +2291,6 @@ function setupReviewsEvents() {
     renderActiveFlashcard();
   });
 
-  // Revisão Relâmpago triggers e modal
   $("btn-trigger-flash-review")?.addEventListener("click", () => triggerFlashReview(true));
   $("btn-manual-flash-review")?.addEventListener("click", () => triggerFlashReview(true));
 
@@ -2637,7 +2631,6 @@ function setupSettingsEvents() {
     state.userData.profile.name = newName;
     state.userData.profile.modality = newModality;
 
-    // Se mudou para ENEM e ainda não tem matérias, carrega as padrão do ENEM
     if (newModality === "enem" && prevModality !== "enem" && state.userData.subjects.length === 0) {
       state.userData.subjects = JSON.parse(JSON.stringify(ENEM_DEFAULT_SUBJECTS));
     }
@@ -2693,7 +2686,6 @@ async function initAudioPlayer() {
   const audioEl = $("way-audio-element");
   audioEl.volume = Number($("player-volume")?.value || 0.6);
 
-  // Abrir / fechar gaveta de música
   const openDrawer = () => $("music-drawer-overlay").classList.remove("hidden");
   const closeDrawer = () => $("music-drawer-overlay").classList.add("hidden");
 
@@ -2704,7 +2696,6 @@ async function initAudioPlayer() {
     if (e.target === $("music-drawer-overlay")) closeDrawer();
   });
 
-  // Modo de reprodução
   modeSelect?.addEventListener("change", (e) => {
     state.audio.mode = e.target.value;
     localStorage.setItem("way_music_mode", state.audio.mode);
@@ -2712,7 +2703,6 @@ async function initAudioPlayer() {
     updateAudioUI();
   });
 
-  // Upload de arquivos locais
   $("music-file-input")?.addEventListener("change", async (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0 || !state.audio.db) return;
@@ -2733,7 +2723,6 @@ async function initAudioPlayer() {
     showToast(`${files.length} música(s) adicionada(s) à sua playlist local!`, "success");
   });
 
-  // Controles do player
   $("btn-player-play")?.addEventListener("click", toggleAudioPlay);
   $("mini-audio-play")?.addEventListener("click", toggleAudioPlay);
   $("btn-player-prev")?.addEventListener("click", () => stepTrack(-1));
@@ -2770,7 +2759,6 @@ async function initAudioPlayer() {
     updateAudioUI();
   });
 
-  // Delegação da playlist
   $("music-playlist-list")?.addEventListener("click", async (e) => {
     const delBtn = e.target.closest("button[data-del-track]");
     if (delBtn) {
@@ -2809,7 +2797,6 @@ function deleteTrackFromIndexedDB(id) {
 async function loadTracksFromIndexedDB() {
   if (!state.audio.db) return;
 
-  // Revoga URLs antigas para liberar memória
   state.audio.tracks.forEach((t) => t.url && URL.revokeObjectURL(t.url));
 
   const rawTracks = await new Promise((resolve, reject) => {
@@ -3016,7 +3003,7 @@ function bootstrap() {
       showAppShell();
     } catch (err) {
       console.error("Erro ao carregar perfil:", err);
-      showToast("Erro ao carregar seus dados no Firestore. Verifique as regras de segurança.", "error", 6000);
+      showToast(`Erro ao carregar seus dados no Firestore: ${err.message}`, "error", 7000);
       showAuthScreen();
     }
   });
