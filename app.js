@@ -41,6 +41,9 @@ const GEMINI_TEXT_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/m
 const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
 const GEMINI_TTS_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent`;
 
+const PODCAST_SPEAKER_1 = "Apresentador 1";
+const PODCAST_SPEAKER_2 = "Apresentador 2";
+
 // ==========================================================================
 // INICIALIZAÇÃO DO FIREBASE E PDF.JS
 // ==========================================================================
@@ -1807,6 +1810,74 @@ async function callGeminiJSON(prompt, apiKey) {
   }
 }
 
+// --- Parser de Diálogo para Multi-Speaker Parts (speech_metadata.speaker) ---
+function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
+  // Garante quebra de linha antes de cada rótulo de apresentador, mesmo se vier inline
+  const normalized = String(dialogueScript)
+    .replace(/\r\n/g, "\n")
+    .replace(/(?=(?:\*{0,2}\s*(?:Apresentador|Narrador|Speaker)\s*[12]\s*\*{0,2}\s*:))/gi, "\n");
+
+  const lines = normalized
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const parts = [];
+  let currentSpeaker = PODCAST_SPEAKER_1;
+  let foundExplicitSpeaker = false;
+
+  const speakerRegex = /^\*{0,2}\s*(?:Apresentador|Narrador|Speaker)\s*([12])\s*\*{0,2}\s*:\s*(.*)$/i;
+
+  for (const line of lines) {
+    const match = line.match(speakerRegex);
+    if (match) {
+      foundExplicitSpeaker = true;
+      currentSpeaker = match[1] === "2" ? PODCAST_SPEAKER_2 : PODCAST_SPEAKER_1;
+      const speechText = match[2].trim();
+      if (!speechText) continue;
+
+      const last = parts[parts.length - 1];
+      if (last && last.speech_metadata.speaker === currentSpeaker) {
+        last.text = `${last.text} ${speechText}`;
+      } else {
+        parts.push({
+          text: speechText,
+          speech_metadata: {
+            speaker: currentSpeaker
+          }
+        });
+      }
+    } else if (foundExplicitSpeaker) {
+      const last = parts[parts.length - 1];
+      if (last && last.speech_metadata.speaker === currentSpeaker) {
+        last.text = `${last.text} ${line}`;
+      } else {
+        parts.push({
+          text: line,
+          speech_metadata: {
+            speaker: currentSpeaker
+          }
+        });
+      }
+    }
+  }
+
+  // Fallback caso o roteiro antigo não tenha rótulos "Apresentador 1:" / "Apresentador 2:"
+  if (parts.length === 0 && lines.length > 0) {
+    lines.forEach((line, idx) => {
+      const speaker = idx % 2 === 0 ? PODCAST_SPEAKER_1 : PODCAST_SPEAKER_2;
+      parts.push({
+        text: line,
+        speech_metadata: {
+          speaker
+        }
+      });
+    });
+  }
+
+  return parts;
+}
+
 // --- Síntese de Voz Real Multi-Speaker (gemini-3.8-flash-tts) ---
 function base64ToUint8Array(base64) {
   const binaryString = atob(base64);
@@ -1869,8 +1940,11 @@ function inlineAudioToWavBlob(base64Data, mimeType = "audio/wav") {
 
 async function generatePodcastAudioTTS(dialogueScript, apiKey) {
   const url = `${GEMINI_TTS_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
+  const speakerParts = parseDialogueToMultiSpeakerParts(dialogueScript);
 
-  const ttsPrompt = `Narre em português do Brasil, em tom de podcast conversacional, natural, didático e envolvente, o diálogo abaixo entre Apresentador 1 e Apresentador 2:\n\n${dialogueScript}`;
+  if (speakerParts.length === 0) {
+    throw new Error("Não foi possível identificar falas válidas no roteiro do podcast.");
+  }
 
   let response;
   try {
@@ -1878,14 +1952,19 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [{ parts: [{ text: ttsPrompt }] }],
+        contents: [
+          {
+            role: "user",
+            parts: speakerParts
+          }
+        ],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
             multiSpeakerVoiceConfig: {
               speakerVoiceConfigs: [
                 {
-                  speaker: "Apresentador 1",
+                  speaker: PODCAST_SPEAKER_1,
                   voiceConfig: {
                     prebuiltVoiceConfig: {
                       voiceName: "Kore"
@@ -1893,7 +1972,7 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey) {
                   }
                 },
                 {
-                  speaker: "Apresentador 2",
+                  speaker: PODCAST_SPEAKER_2,
                   voiceConfig: {
                     prebuiltVoiceConfig: {
                       voiceName: "Puck"
@@ -2295,8 +2374,8 @@ Tópico: ${topic.name}
 
 Com base no material abaixo, gere em Português do Brasil:
 1. "summary": Um resumo curto, claro e objetivo em tópicos (para leitura rápida antes do PDF completo).
-2. "audioScript": Um roteiro de podcast realista, envolvente e didático entre dois apresentadores ("Apresentador 1" e "Apresentador 2") conversando sobre os pontos principais do material.
-   - Use EXATAMENTE os rótulos "Apresentador 1:" e "Apresentador 2:" no início de cada fala.
+2. "audioScript": Um roteiro de podcast realista, envolvente e didático entre dois apresentadores ("${PODCAST_SPEAKER_1}" e "${PODCAST_SPEAKER_2}") conversando sobre os pontos principais do material.
+   - Use EXATAMENTE os rótulos "${PODCAST_SPEAKER_1}:" e "${PODCAST_SPEAKER_2}:" no início de cada fala, sempre em linhas separadas.
    - Inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
    - Não use asteriscos, emojis ou marcações técnicas de som como [música].
    - Mantenha entre 10 e 16 falas curtas e dinâmicas (cerca de 2 a 3 minutos de áudio).
@@ -2305,7 +2384,7 @@ Com base no material abaixo, gere em Português do Brasil:
 Retorne APENAS um JSON válido neste formato exato:
 {
   "summary": "...",
-  "audioScript": "Apresentador 1: ...\\nApresentador 2: ...",
+  "audioScript": "${PODCAST_SPEAKER_1}: ...\\n${PODCAST_SPEAKER_2}: ...",
   "flashcards": [
     { "q": "...", "a": "..." }
   ]
