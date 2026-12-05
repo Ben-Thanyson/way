@@ -312,6 +312,16 @@ function escapeHTML(str = "") {
     .replaceAll("'", "&#39;");
 }
 
+// Formata títulos (## / ###) e palavras-chave (**destaque**) de forma segura (XSS-safe)
+function formatSummaryHTML(rawText = "") {
+  const safe = escapeHTML(rawText);
+  return safe
+    .replace(/^###\s+(.+)$/gm, '<h5 class="text-sm font-bold text-way-900 mt-3 mb-1">$1</h5>')
+    .replace(/^##\s+(.+)$/gm, '<h4 class="text-base font-extrabold text-way-950 mt-4 mb-1.5 pb-1 border-b border-way-200">$1</h4>')
+    .replace(/^#\s+(.+)$/gm, '<h3 class="text-base font-extrabold text-way-950 mt-4 mb-2">$1</h3>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong class="font-bold text-way-950">$1</strong>');
+}
+
 function slugifyFileName(str = "podcast-way") {
   return String(str)
     .normalize("NFD")
@@ -909,7 +919,7 @@ function renderDashboard() {
   if (step < 3) {
     nextStepBody.innerHTML = `
       <p class="text-xs font-semibold text-way-700 uppercase">Bloco ${step + 1} de 3 · Conteúdo Novo</p>
-      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere resumo + podcast + 10 flashcards, leia o PDF e registre suas questões.</p>
+      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere o guia detalhado + podcast + 10 flashcards, leia o PDF e registre suas questões.</p>
     `;
   } else {
     const nextQueue = state.userData.reviewQueue?.[0];
@@ -1103,7 +1113,7 @@ function renderStudyPrepPreview() {
   const topic = subject?.topics?.find((t) => t.id === tId);
   if (!topic) {
     preview.innerHTML =
-      "Selecione uma matéria e tópico ao lado para carregar o resumo curto, o podcast e os 10 flashcards salvos.";
+      "Selecione uma matéria e tópico ao lado para carregar o resumo detalhado, o podcast e os 10 flashcards salvos.";
     return;
   }
 
@@ -1129,8 +1139,8 @@ function renderStudyPrepPreview() {
           </button>
         </div>
       </div>
-      <div class="text-slate-700 max-h-36 overflow-y-auto whitespace-pre-line leading-relaxed bg-white p-3 rounded-xl border border-way-100">
-        ${escapeHTML(rs.summary || "")}
+      <div class="text-slate-700 max-h-48 overflow-y-auto whitespace-pre-line leading-relaxed bg-white p-3.5 rounded-xl border border-way-100">
+        ${formatSummaryHTML(rs.summary || "")}
       </div>
     </div>
   `;
@@ -2250,7 +2260,7 @@ Matéria: ${subject.name}
 ${topicText}
 
 Por favor, com base nas fontes anexadas neste caderno do Gemini Notebook:
-1. Gere um Resumo Curto estruturado com os conceitos mais cobrados.
+1. Gere um Resumo Detalhado estruturado com os conceitos mais cobrados.
 2. Prepare um Resumo em Áudio (Podcast) claro e direto para revisão auditiva.
 3. Crie 10 Flashcards (Pergunta e Resposta objetiva) focados em pegadinhas e pontos-chave.
 4. Sugira pontos principais para um Resumo em Vídeo de revisão rápida.`;
@@ -2312,7 +2322,7 @@ async function loadSavedReverseStudy() {
 
 function renderReverseStudyOutput(rs) {
   $("rev-results-wrapper").classList.remove("hidden");
-  $("rev-summary-output").textContent = rs.summary || "";
+  $("rev-summary-output").innerHTML = formatSummaryHTML(rs.summary || "");
   $("rev-audio-script-output").textContent = rs.audioScript || "";
   state.tts.script = rs.audioScript || rs.summary || "";
 
@@ -2468,7 +2478,7 @@ function setupNotebookEvents() {
     }
   });
 
-  // Gerar Estudo Reverso Completo (Texto profundo gemini-3.5-flash-lite + Podcast 3 blocos gemini-3.8-flash-tts)
+  // Gerar Estudo Reverso Completo (Guia Detalhado + Podcast 6+ min + 10 Flashcards)
   $("btn-process-reverse-study")?.addEventListener("click", async () => {
     const apiKey = state.userData?.settings?.geminiApiKey?.trim();
     if (!apiKey) {
@@ -2495,7 +2505,7 @@ function setupNotebookEvents() {
 
     const btn = $("btn-process-reverse-study");
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Resumo, Roteiro Profundo (6+ min) e 10 Flashcards...</span>`;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Guia Detalhado, Roteiro do Podcast (6+ min) e 10 Flashcards...</span>`;
     refreshIcons();
 
     try {
@@ -2503,19 +2513,26 @@ function setupNotebookEvents() {
 Matéria: ${subj.name}
 Tópico: ${topic.name}
 
-Com base no material abaixo, gere em Português do Brasil:
-1. "summary": Um resumo curto, claro e objetivo em tópicos (para leitura rápida antes do PDF completo).
+Com base no material abaixo, gere em Português do Brasil um pacote completo de estudo:
+
+1. "summary": Um guia de estudos extenso, aprofundado e didático, com extensão obrigatória entre 600 e 900 palavras (NÃO seja superficial nem breve demais).
+   - ESTRUTURA: organize em tópicos principais usando "## Título do Tópico" e subtópicos usando "### Subtítulo" com listas claras e parágrafos bem explicados.
+   - PROFUNDIDADE: explique cada conceito-chave em detalhes, apresente regras, exceções, relações entre ideias e inclua exemplos práticos claros (do cotidiano ou aplicados a questões de prova).
+   - DESTAQUES: destaque todas as **palavras-chave**, termos técnicos e conceitos centrais usando **negrito**.
+   - BLOCO FINAL OBRIGATÓRIO: encerre o resumo com a seção "## Pontos que mais caem em prova / Atenção", listando pegadinhas recorrentes, distinções que confundem candidatos e detalhes de alta incidência em provas.
+
 2. "audioScript": Um roteiro de podcast profundo, detalhado, envolvente e didático entre dois apresentadores ("${PODCAST_SPEAKER_1}" e "${PODCAST_SPEAKER_2}") sobre os pontos principais do material, pensado para durar no mínimo 6 minutos quando narrado.
    - EXTENSÃO OBRIGATÓRIA: escreva entre 950 e 1.100 palavras no total, distribuídas em 24 a 30 falas alternadas (cada fala com 30 a 55 palavras bem desenvolvidas). NÃO resuma demais.
    - CONTEÚDO DO DIÁLOGO: apresentem o tema com contexto, expliquem cada conceito-chave com profundidade, tragam exemplos práticos do dia a dia ou de prova, alertem sobre pegadinhas comuns e façam perguntas rápidas de fixação entre si com respostas explicadas.
    - FORMATO OBRIGATÓRIO: use EXATAMENTE os rótulos "${PODCAST_SPEAKER_1}:" e "${PODCAST_SPEAKER_2}:" no início de cada fala, sempre em linhas separadas.
    - NATURALIDADE: inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
-   - Não use asteriscos, emojis, markdown ou marcações técnicas de som como [música].
+   - Não use asteriscos, emojis, markdown ou marcações técnicas de som como [música] no roteiro de áudio.
+
 3. "flashcards": Exatamente 10 flashcards no formato { "q": "pergunta objetiva", "a": "resposta direta e completa" }.
 
 Retorne APENAS um JSON válido neste formato exato:
 {
-  "summary": "...",
+  "summary": "## Visão Geral\\n...\\n## Pontos que mais caem em prova / Atenção\\n...",
   "audioScript": "${PODCAST_SPEAKER_1}: ...\\n${PODCAST_SPEAKER_2}: ...",
   "flashcards": [
     { "q": "...", "a": "..." }
