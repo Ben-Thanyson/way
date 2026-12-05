@@ -33,10 +33,13 @@ const firebaseConfig = {
 };
 
 // ==========================================================================
-// CONFIGURAÇÃO OFICIAL DA GEMINI API
+// CONFIGURAÇÃO OFICIAL DA GEMINI API (TEXTO + PODCAST MULTI-SPEAKER TTS)
 // ==========================================================================
-const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite";
+const GEMINI_TEXT_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
+
+const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
+const GEMINI_TTS_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent`;
 
 // ==========================================================================
 // INICIALIZAÇÃO DO FIREBASE E PDF.JS
@@ -173,7 +176,7 @@ const ACHIEVEMENTS_CATALOG = [
   {
     id: "reverse_master",
     title: "Mente Preparada",
-    desc: "Gerou seu primeiro Estudo Reverso com IA (Resumo, Áudio e 10 Flashcards).",
+    desc: "Gerou seu primeiro Estudo Reverso com IA (Resumo, Podcast e 10 Flashcards).",
     icon: "sparkles",
     check: (s) => (s.stats?.reverseStudiesCount || 0) >= 1
   },
@@ -215,43 +218,42 @@ const state = {
   userData: null,
   currentView: "dashboard",
 
-  // Cronômetro contínuo
   timer: {
     running: false,
     seconds: 0,
     intervalId: null
   },
 
-  // Flashcards ativos (aba Revisões)
   flashcards: {
     list: [],
     index: 0,
     flipped: false
   },
 
-  // Revisão Relâmpago ativa
   flashReview: {
     currentItem: null,
     flipped: false,
     schedulerId: null
   },
 
-  // Edital extraído temporariamente
   extractedEdital: null,
-
-  // Espaço Espiritual (desbloqueado apenas na sessão atual)
   spiritualUnlocked: false,
 
-  // Web Speech API (TTS)
+  // Podcast (Gemini TTS) + Plano B (Web Speech API)
+  podcast: {
+    currentObjectUrl: null,
+    currentTopicKey: null,
+    speed: 1
+  },
   tts: {
     script: "",
     utterance: null
   },
 
-  // Player de Música Local (IndexedDB)
+  // Player de Música Local + Cache de Podcasts (IndexedDB)
   audio: {
     db: null,
-    tracks: [], // { id, name, blob, url }
+    tracks: [],
     currentIndex: -1,
     isPlaying: false,
     mode: localStorage.getItem("way_music_mode") || "background"
@@ -305,6 +307,16 @@ function escapeHTML(str = "") {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+}
+
+function slugifyFileName(str = "podcast-way") {
+  return String(str)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase()
+    .slice(0, 60) || "podcast-way";
 }
 
 async function hashText(text) {
@@ -409,7 +421,7 @@ function createInitialUserData(name, email, modality) {
       flashReviewsCount: 0
     },
     cycleState: {
-      step: 0, // 0, 1, 2 = Conteúdo Novo | 3 = Revisão
+      step: 0,
       completedBlocks: 0,
       completedCycles: 0
     },
@@ -894,7 +906,7 @@ function renderDashboard() {
   if (step < 3) {
     nextStepBody.innerHTML = `
       <p class="text-xs font-semibold text-way-700 uppercase">Bloco ${step + 1} de 3 · Conteúdo Novo</p>
-      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere resumo + áudio + 10 flashcards, leia o PDF e registre suas questões.</p>
+      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere resumo + podcast + 10 flashcards, leia o PDF e registre suas questões.</p>
     `;
   } else {
     const nextQueue = state.userData.reviewQueue?.[0];
@@ -932,7 +944,7 @@ function renderDashboard() {
 
   const aiStatus = $("dash-ai-status");
   aiStatus.innerHTML = settings.geminiApiKey
-    ? `<span class="text-way-700 font-semibold">Chave ativa (${GEMINI_MODEL})</span>`
+    ? `<span class="text-way-700 font-semibold">Ativa (${GEMINI_TEXT_MODEL} + TTS)</span>`
     : `<span class="text-amber-600 font-semibold">Pendente</span>`;
 
   const diagContainer = $("dash-diagnostics-list");
@@ -1088,7 +1100,7 @@ function renderStudyPrepPreview() {
   const topic = subject?.topics?.find((t) => t.id === tId);
   if (!topic) {
     preview.innerHTML =
-      "Selecione uma matéria e tópico ao lado para carregar o resumo curto, o áudio e os 10 flashcards salvos.";
+      "Selecione uma matéria e tópico ao lado para carregar o resumo curto, o podcast e os 10 flashcards salvos.";
     return;
   }
 
@@ -1106,8 +1118,8 @@ function renderStudyPrepPreview() {
       <div class="flex items-center justify-between flex-wrap gap-2">
         <span class="font-bold text-way-900">Estudo Reverso pronto · ${rs.flashcards?.length || 0} flashcards</span>
         <div class="flex items-center gap-2">
-          <button type="button" id="btn-quick-play-tts" class="px-2.5 py-1 rounded-lg bg-way-600 text-white text-[11px] font-semibold hover:bg-way-700">
-            Ouvir Resumo em Áudio
+          <button type="button" id="btn-quick-open-podcast" class="px-2.5 py-1 rounded-lg bg-way-600 text-white text-[11px] font-semibold hover:bg-way-700">
+            Ouvir Podcast
           </button>
           <button type="button" id="btn-quick-open-fc" class="px-2.5 py-1 rounded-lg bg-white border border-way-200 text-way-800 text-[11px] font-semibold hover:bg-way-100">
             Abrir Flashcards
@@ -1120,8 +1132,13 @@ function renderStudyPrepPreview() {
     </div>
   `;
 
-  $("btn-quick-play-tts")?.addEventListener("click", () => {
-    speakText(rs.audioScript || rs.summary || "", Number($("tts-rate")?.value || 1));
+  $("btn-quick-open-podcast")?.addEventListener("click", () => {
+    navigateTo("notebook");
+    $("rev-subject-select").value = sId;
+    populateTopicSelect("rev-subject-select", "rev-topic-select");
+    $("rev-topic-select").value = tId;
+    loadSavedReverseStudy();
+    switchReverseResultTab("audio");
   });
 
   $("btn-quick-open-fc")?.addEventListener("click", () => {
@@ -1691,7 +1708,7 @@ ${rawText.slice(0, 28000)}`;
 }
 
 // ==========================================================================
-// VIEW 4: GEMINI NOTEBOOK (FLUXO 1 & FLUXO 2 — ESTUDO REVERSO + PDF.JS + TTS)
+// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO & PODCAST MULTI-SPEAKER TTS
 // ==========================================================================
 async function extractTextFromPDF(file) {
   if (!window.pdfjsLib) {
@@ -1711,8 +1728,9 @@ async function extractTextFromPDF(file) {
   return fullText.trim();
 }
 
+// --- Chamada de Texto (gemini-3.5-flash-lite) ---
 async function callGeminiAPI(prompt, apiKey) {
-  const url = `${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
+  const url = `${GEMINI_TEXT_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
 
   let response;
   try {
@@ -1780,7 +1798,6 @@ async function callGeminiJSON(prompt, apiKey) {
   try {
     return JSON.parse(cleaned);
   } catch {
-    // Tenta extrair o primeiro objeto JSON válido caso haja texto extra ao redor
     const start = cleaned.indexOf("{");
     const end = cleaned.lastIndexOf("}");
     if (start !== -1 && end !== -1 && end > start) {
@@ -1788,6 +1805,241 @@ async function callGeminiJSON(prompt, apiKey) {
     }
     throw new Error(`A resposta da IA não veio em JSON válido. Início recebido: "${cleaned.slice(0, 120)}..."`);
   }
+}
+
+// --- Síntese de Voz Real Multi-Speaker (gemini-3.8-flash-tts) ---
+function base64ToUint8Array(base64) {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function pcm16ToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
+  const bitsPerSample = 16;
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const buffer = new ArrayBuffer(44 + pcmBytes.length);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + pcmBytes.length, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, "data");
+  view.setUint32(40, pcmBytes.length, true);
+
+  new Uint8Array(buffer, 44).set(pcmBytes);
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+function inlineAudioToWavBlob(base64Data, mimeType = "audio/wav") {
+  const bytes = base64ToUint8Array(base64Data);
+  const isRiffWav =
+    bytes.length >= 4 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46;
+
+  if (isRiffWav || mimeType.toLowerCase().includes("wav")) {
+    return new Blob([bytes], { type: "audio/wav" });
+  }
+
+  const rateMatch = mimeType.match(/rate=(\d+)/i);
+  const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+  return pcm16ToWavBlob(bytes, sampleRate, 1);
+}
+
+async function generatePodcastAudioTTS(dialogueScript, apiKey) {
+  const url = `${GEMINI_TTS_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
+
+  const ttsPrompt = `Narre em português do Brasil, em tom de podcast conversacional, natural, didático e envolvente, o diálogo abaixo entre Apresentador 1 e Apresentador 2:\n\n${dialogueScript}`;
+
+  let response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: ttsPrompt }] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            multiSpeakerVoiceConfig: {
+              speakerVoiceConfigs: [
+                {
+                  speaker: "Apresentador 1",
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: "Kore"
+                    }
+                  }
+                },
+                {
+                  speaker: "Apresentador 2",
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: "Puck"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      })
+    });
+  } catch (networkErr) {
+    throw new Error(`Falha de rede ao conectar ao Gemini TTS: ${networkErr.message}`);
+  }
+
+  const rawBody = await response.text();
+  let data = null;
+  try {
+    data = JSON.parse(rawBody);
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const apiErr = data?.error;
+    if (apiErr) {
+      const statusTag = apiErr.status || apiErr.code || response.status;
+      throw new Error(`[${statusTag}] ${apiErr.message || rawBody}`);
+    }
+    throw new Error(`[HTTP ${response.status}] ${rawBody || response.statusText}`);
+  }
+
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const audioPart = parts.find((p) => p.inlineData && p.inlineData.data);
+  if (!audioPart) {
+    throw new Error("A API de voz não retornou dados de áudio (inlineData ausente).");
+  }
+
+  const { data: base64Audio, mimeType } = audioPart.inlineData;
+  return inlineAudioToWavBlob(base64Audio, mimeType || "audio/wav");
+}
+
+// --- Cache Local de Podcasts no IndexedDB ---
+function getPodcastStorageKey(subjectId, topicId) {
+  return `${state.user?.uid || "local"}__${subjectId}__${topicId}`;
+}
+
+function savePodcastBlobToDB(key, blob, topicName) {
+  if (!state.audio.db) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const tx = state.audio.db.transaction("podcasts", "readwrite");
+    tx.objectStore("podcasts").put({
+      id: key,
+      blob,
+      topicName,
+      updatedAt: Date.now()
+    });
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function loadPodcastBlobFromDB(key) {
+  if (!state.audio.db) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const tx = state.audio.db.transaction("podcasts", "readonly");
+      const req = tx.objectStore("podcasts").get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function attachPodcastBlobToPlayer(blob, topicName = "podcast-way") {
+  if (state.podcast.currentObjectUrl) {
+    URL.revokeObjectURL(state.podcast.currentObjectUrl);
+    state.podcast.currentObjectUrl = null;
+  }
+
+  const url = URL.createObjectURL(blob);
+  state.podcast.currentObjectUrl = url;
+
+  const player = $("podcast-audio-player");
+  const container = $("podcast-player-container");
+  const downloadBtn = $("btn-podcast-download");
+  const statusEl = $("podcast-status-text");
+  const fallbackNotice = $("tts-fallback-notice");
+
+  if (player) {
+    player.src = url;
+    player.playbackRate = state.podcast.speed || 1;
+  }
+  if (container) container.classList.remove("hidden");
+  if (downloadBtn) {
+    downloadBtn.href = url;
+    downloadBtn.download = `${slugifyFileName(topicName)}-podcast-way.wav`;
+  }
+  if (statusEl) {
+    statusEl.textContent = `Podcast pronto (${GEMINI_TTS_MODEL} · 2 narradores em audio/wav)`;
+  }
+  if (fallbackNotice) {
+    fallbackNotice.textContent = "Plano B (Voz local do navegador — Web Speech API)";
+    fallbackNotice.className = "text-[11px] font-semibold text-slate-500";
+  }
+}
+
+function resetPodcastPlayerUI(message = "Áudio ainda não sintetizado para este roteiro. Clique em 'Gerar / Regerar Áudio'.") {
+  if (state.podcast.currentObjectUrl) {
+    URL.revokeObjectURL(state.podcast.currentObjectUrl);
+    state.podcast.currentObjectUrl = null;
+  }
+  const player = $("podcast-audio-player");
+  if (player) {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+  }
+  $("podcast-player-container")?.classList.add("hidden");
+  const statusEl = $("podcast-status-text");
+  if (statusEl) statusEl.textContent = message;
+}
+
+function setPodcastSpeed(speed) {
+  state.podcast.speed = Number(speed) || 1;
+  const player = $("podcast-audio-player");
+  if (player) player.playbackRate = state.podcast.speed;
+
+  document.querySelectorAll(".podcast-speed-btn").forEach((btn) => {
+    const active = Number(btn.dataset.speed) === state.podcast.speed;
+    btn.className = active
+      ? "podcast-speed-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-way-600 text-white transition-colors"
+      : "podcast-speed-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-way-800 border border-way-200 hover:bg-way-100 transition-colors";
+  });
+}
+
+function switchReverseResultTab(target) {
+  document.querySelectorAll(".rev-result-tab").forEach((b) => {
+    b.classList.toggle("active", b.dataset.revtab === target);
+  });
+  document.querySelectorAll(".rev-result-panel").forEach((p) => {
+    p.classList.toggle("hidden", p.id !== `rev-panel-${target}`);
+  });
 }
 
 async function sendToGeminiNotebook(subject, topic = null) {
@@ -1833,7 +2085,7 @@ function syncFlow1NotebookLink() {
   $("nb-link-input").value = subj?.notebookUrl || "";
 }
 
-function loadSavedReverseStudy() {
+async function loadSavedReverseStudy() {
   const sId = $("rev-subject-select")?.value;
   const tId = $("rev-topic-select")?.value;
   const wrapper = $("rev-results-wrapper");
@@ -1843,10 +2095,20 @@ function loadSavedReverseStudy() {
 
   if (!topic || !topic.reverseStudy) {
     wrapper.classList.add("hidden");
+    resetPodcastPlayerUI();
     return;
   }
 
   renderReverseStudyOutput(topic.reverseStudy);
+
+  const key = getPodcastStorageKey(sId, tId);
+  state.podcast.currentTopicKey = key;
+  const cached = await loadPodcastBlobFromDB(key);
+  if (cached?.blob) {
+    attachPodcastBlobToPlayer(cached.blob, topic.name);
+  } else {
+    resetPodcastPlayerUI("Roteiro salvo! Clique em 'Gerar / Regerar Áudio' para sintetizar o podcast com 2 narradores.");
+  }
 }
 
 function renderReverseStudyOutput(rs) {
@@ -1882,18 +2144,28 @@ function renderReverseStudyOutput(rs) {
   });
 }
 
+// --- Plano B: Web Speech API (limpa marcações de roteiro para leitura fluida) ---
+function cleanScriptForWebSpeech(script = "") {
+  return String(script)
+    .replace(/\|[^|]+\|/g, "")
+    .replace(/Apresentador\s*[12]\s*:/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function speakText(text, rate = 1) {
   if (!("speechSynthesis" in window)) {
     showToast("Seu navegador não suporta síntese de voz (Web Speech API).", "warning");
     return;
   }
-  if (!text) {
+  const cleanText = cleanScriptForWebSpeech(text);
+  if (!cleanText) {
     showToast("Nenhum roteiro de áudio disponível.", "warning");
     return;
   }
 
   window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(cleanText);
   utterance.lang = "pt-BR";
   utterance.rate = Number(rate) || 1;
 
@@ -1905,6 +2177,31 @@ function speakText(text, rate = 1) {
 
   state.tts.utterance = utterance;
   window.speechSynthesis.speak(utterance);
+}
+
+async function synthesizeAndAttachPodcast(subjectId, topicId, topicName, dialogueScript, apiKey) {
+  const statusEl = $("podcast-status-text");
+  const fallbackNotice = $("tts-fallback-notice");
+  if (statusEl) statusEl.textContent = `Sintetizando podcast realista com 2 vozes (${GEMINI_TTS_MODEL})...`;
+
+  try {
+    const wavBlob = await generatePodcastAudioTTS(dialogueScript, apiKey);
+    const key = getPodcastStorageKey(subjectId, topicId);
+    state.podcast.currentTopicKey = key;
+    await savePodcastBlobToDB(key, wavBlob, topicName);
+    attachPodcastBlobToPlayer(wavBlob, topicName);
+    showToast("Podcast com 2 narradores gerado com sucesso!", "success");
+    return true;
+  } catch (ttsErr) {
+    console.error("Erro Gemini TTS (ativando Plano B Web Speech API):", ttsErr);
+    resetPodcastPlayerUI(`Falha na API de voz: ${ttsErr.message}`);
+    if (fallbackNotice) {
+      fallbackNotice.textContent = "Plano B ativado automaticamente (Web Speech API) devido a erro na API de voz.";
+      fallbackNotice.className = "text-[11px] font-bold text-amber-700";
+    }
+    showToast(`Erro Gemini TTS (${GEMINI_TTS_MODEL}): ${ttsErr.message} — Plano B (Web Speech API) disponível.`, "warning", 9500);
+    return false;
+  }
 }
 
 function setupNotebookEvents() {
@@ -1961,6 +2258,7 @@ function setupNotebookEvents() {
     }
   });
 
+  // Gerar Estudo Reverso Completo (Texto gemini-3.5-flash-lite + Podcast gemini-3.8-flash-tts)
   $("btn-process-reverse-study")?.addEventListener("click", async () => {
     const apiKey = state.userData?.settings?.geminiApiKey?.trim();
     if (!apiKey) {
@@ -1987,7 +2285,7 @@ function setupNotebookEvents() {
 
     const btn = $("btn-process-reverse-study");
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Estudo Reverso com IA...</span>`;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Resumo, Roteiro de Podcast e 10 Flashcards...</span>`;
     refreshIcons();
 
     try {
@@ -1997,13 +2295,17 @@ Tópico: ${topic.name}
 
 Com base no material abaixo, gere em Português do Brasil:
 1. "summary": Um resumo curto, claro e objetivo em tópicos (para leitura rápida antes do PDF completo).
-2. "audioScript": Um roteiro fluido e natural estilo podcast solo de 2 a 3 minutos explicando os pontos centrais (sem marcações técnicas como [música] ou asteriscos, pronto para ser narrado em voz alta).
+2. "audioScript": Um roteiro de podcast realista, envolvente e didático entre dois apresentadores ("Apresentador 1" e "Apresentador 2") conversando sobre os pontos principais do material.
+   - Use EXATAMENTE os rótulos "Apresentador 1:" e "Apresentador 2:" no início de cada fala.
+   - Inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
+   - Não use asteriscos, emojis ou marcações técnicas de som como [música].
+   - Mantenha entre 10 e 16 falas curtas e dinâmicas (cerca de 2 a 3 minutos de áudio).
 3. "flashcards": Exatamente 10 flashcards no formato { "q": "pergunta objetiva", "a": "resposta direta e completa" }.
 
 Retorne APENAS um JSON válido neste formato exato:
 {
   "summary": "...",
-  "audioScript": "...",
+  "audioScript": "Apresentador 1: ...\\nApresentador 2: ...",
   "flashcards": [
     { "q": "...", "a": "..." }
   ]
@@ -2029,27 +2331,67 @@ ${sourceText.slice(0, 28000)}`;
       await checkAndUnlockAchievements();
       await saveUserData();
       renderReverseStudyOutput(topic.reverseStudy);
-      showToast("Estudo Reverso (Resumo + Áudio + 10 Flashcards) gerado e salvo na nuvem!", "success");
+
+      // Etapa 2: Sintetizar o Podcast com 2 narradores via gemini-3.8-flash-tts
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gravando Podcast com 2 narradores (${GEMINI_TTS_MODEL})...</span>`;
+      refreshIcons();
+
+      await synthesizeAndAttachPodcast(sId, tId, topic.name, topic.reverseStudy.audioScript, apiKey);
     } catch (err) {
       console.error("Erro Gemini API (Estudo Reverso):", err);
-      showToast(`Erro Gemini API: ${err.message}`, "error", 9000);
+      showToast(`Erro Gemini API: ${err.message}`, "error", 9500);
     } finally {
       btn.disabled = false;
-      btn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i><span>Gerar Estudo Reverso (Resumo + Áudio + 10 Flashcards)</span>`;
+      btn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i><span>Gerar Estudo Reverso (Resumo + Podcast + 10 Flashcards)</span>`;
       refreshIcons();
     }
   });
 
-  document.querySelectorAll(".rev-result-tab").forEach((tabBtn) => {
-    tabBtn.addEventListener("click", () => {
-      const target = tabBtn.dataset.revtab;
-      document.querySelectorAll(".rev-result-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
-      document.querySelectorAll(".rev-result-panel").forEach((p) => {
-        p.classList.toggle("hidden", p.id !== `rev-panel-${target}`);
-      });
+  // Botão para Gerar / Regerar apenas o áudio do Podcast a partir do roteiro atual
+  $("btn-podcast-regenerate")?.addEventListener("click", async () => {
+    const apiKey = state.userData?.settings?.geminiApiKey?.trim();
+    if (!apiKey) {
+      showToast("Salve sua Gemini API Key na aba Configurações primeiro.", "warning");
+      return;
+    }
+
+    const sId = $("rev-subject-select").value;
+    const tId = $("rev-topic-select").value;
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    const topic = subj?.topics?.find((t) => t.id === tId);
+    const script = topic?.reverseStudy?.audioScript || state.tts.script;
+
+    if (!sId || !tId || !script) {
+      showToast("Gere primeiro o roteiro do Estudo Reverso para este tópico.", "warning");
+      return;
+    }
+
+    const btn = $("btn-podcast-regenerate");
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Sintetizando...</span>`;
+    refreshIcons();
+
+    try {
+      await synthesizeAndAttachPodcast(sId, tId, topic.name, script, apiKey);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Gerar / Regerar Áudio</span>`;
+      refreshIcons();
+    }
+  });
+
+  // Botões de velocidade do Podcast (1x, 1.25x, 1.5x)
+  document.querySelectorAll(".podcast-speed-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setPodcastSpeed(Number(btn.dataset.speed));
     });
   });
 
+  document.querySelectorAll(".rev-result-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => switchReverseResultTab(tabBtn.dataset.revtab));
+  });
+
+  // Controles do Plano B (Web Speech API)
   $("btn-tts-play")?.addEventListener("click", () => {
     if (window.speechSynthesis.paused) {
       window.speechSynthesis.resume();
@@ -2656,15 +2998,18 @@ function setupSettingsEvents() {
 }
 
 // ==========================================================================
-// AMBIENTE SONORO: PLAYER DE MÚSICA LOCAL (INDEXEDDB)
+// AMBIENTE SONORO: PLAYER DE MÚSICA LOCAL + CACHE DE PODCASTS (INDEXEDDB)
 // ==========================================================================
 function openAudioDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("WayAudioDB", 1);
+    const req = indexedDB.open("WayAudioDB", 2);
     req.onupgradeneeded = (e) => {
       const idb = e.target.result;
       if (!idb.objectStoreNames.contains("tracks")) {
         idb.createObjectStore("tracks", { keyPath: "id" });
+      }
+      if (!idb.objectStoreNames.contains("podcasts")) {
+        idb.createObjectStore("podcasts", { keyPath: "id" });
       }
     };
     req.onsuccess = () => resolve(req.result);
