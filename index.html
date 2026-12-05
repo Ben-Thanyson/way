@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Way — Sua Jornada de Estudos</title>
+  <meta name="description" content="Plataforma de organização e centralização de estudos Way. Foco, paz e constância em cada passo do caminho." />
+
+  <!-- Google Fonts: Plus Jakarta Sans (interface limpa) & Lora (diário/meditações) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            serif: ['"Lora"', 'Georgia', 'serif'],
+          },
+          colors: {
+            way: {
+              50: '#f2f9f4',
+              100: '#e1f2e6',
+              200: '#c3e4ce',
+              300: '#95cfab',
+              400: '#60b381',
+              500: '#3b9661',
+              600: '#2b794d',
+              700: '#23613f',
+              800: '#1f4d34',
+              900: '#1a402c',
+              950: '#0e2418',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- PDF.js via CDN (leitura de PDFs e editais direto no navegador) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <!-- Estilos personalizados -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg-way-50 text-slate-800 font-sans antialiased selection:bg-way-200 selection:text-way-950">
+
+  <!-- =====================================================================
+       OVERLAY DE CARREGAMENTO INICIAL
+  ===================================================================== -->
+  <div id="app-loading" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-way-50 transition-opacity duration-300">
+    <div class="w-16 h-16 rounded-2xl bg-way-600 text-white flex items-center justify-center shadow-lg shadow-way-600/20 mb-4 animate-pulse">
+      <i data-lucide="compass" class="w-8 h-8"></i>
+    </div>
+    <h1 class="text-2xl font-bold text-way-900 tracking-tight">Way</h1>
+    <p class="text-sm text-way-700 mt-1">Preparando seu caminho de estudos...</p>
+  </div>
+
+  <!-- =====================================================================
+       CONTAINER DE NOTIFICAÇÕES (TOASTS)
+  ===================================================================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[70] flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- =====================================================================
+       TELA DE AUTENTICAÇÃO (LOGIN & CADASTRO — ATÉ 3 CONTAS)
+  ===================================================================== -->
+  <main id="auth-screen" class="hidden min-h-screen flex items-center justify-center p-4 sm:p-6 way-auth-bg">
+    <div class="w-full max-w-md bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-way-900/5 border border-way-100 p-6 sm:p-8">
+      <!-- Marca -->
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-way-600 text-white shadow-md shadow-way-600/20 mb-3">
+          <i data-lucide="compass" class="w-7 h-7"></i>
+        </div>
+        <h1 class="text-3xl font-extrabold text-way-950 tracking-tight">Way</h1>
+        <p class="text-sm text-slate-500 mt-1">Cada passo constante te aproxima do seu propósito.</p>
+      </div>
+
+      <!-- Abas Login / Cadastro -->
+      <div class="grid grid-cols-2 gap-1 p-1 bg-way-50 rounded-xl mb-6 border border-way-100">
+        <button id="tab-login" type="button" class="auth-tab active py-2 text-sm font-semibold rounded-lg transition-all">
+          Entrar
+        </button>
+        <button id="tab-register" type="button" class="auth-tab py-2 text-sm font-semibold rounded-lg transition-all">
+          Criar Conta
+        </button>
+      </div>
+
+      <!-- Formulário de Login -->
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label for="login-email" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">E-mail</label>
+          <input id="login-email" type="email" required autocomplete="email" placeholder="seu@email.com"
+            class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-way-500 focus:ring-2 focus:ring-way-200 outline-none transition-all text-sm" />
+        </div>
+
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Senha</label>
+          <div class="relative">
+            <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+              class="way-input w-full pl-4 pr-11 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-way-500 focus:ring-2 focus:ring-way-200 outline-none transition-all text-sm" />
+            <button type="button" data-target="login-password" class="toggle-password-btn absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-way-700 p-1" aria-label="Mostrar ou ocultar senha">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="btn-login-submit" class="w-full py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white font-semibold text-sm shadow-md shadow-way-600/20 transition-all flex items-center justify-center gap-2">
+          <span>Continuar minha jornada</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </form>
+
+      <!-- Formulário de Cadastro -->
+      <form id="register-form" class="hidden space-y-4">
+        <div id="slots-indicator" class="text-xs bg-way-50 text-way-800 border border-way-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+          <i data-lucide="users" class="w-4 h-4 shrink-0 text-way-600"></i>
+          <span>Verificando vagas disponíveis (limite de 3 contas)...</span>
+        </div>
+
+        <div>
+          <label for="reg-name" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Seu Nome</label>
+          <input id="reg-name" type="text" required placeholder="Como deseja ser chamado(a)?"
+            class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-way-500 focus:ring-2 focus:ring-way-200 outline-none transition-all text-sm" />
+        </div>
+
+        <div>
+          <label for="reg-email" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">E-mail</label>
+          <input id="reg-email" type="email" required autocomplete="email" placeholder="seu@email.com"
+            class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-way-500 focus:ring-2 focus:ring-way-200 outline-none transition-all text-sm" />
+        </div>
+
+        <div>
+          <label for="reg-password" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Senha (mín. 6 caracteres)</label>
+          <div class="relative">
+            <input id="reg-password" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha segura"
+              class="way-input w-full pl-4 pr-11 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-way-500 focus:ring-2 focus:ring-way-200 outline-none transition-all text-sm" />
+            <button type="button" data-target="reg-password" class="toggle-password-btn absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-way-700 p-1" aria-label="Mostrar ou ocultar senha">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="reg-modality" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Modalidade de Estudo</label>
+          <select id="reg-modality" required
+            class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:border-way-500 focus:ring-2 focus:ring-way-200 outline-none transition-all text-sm">
+            <option value="concurso">Concurso Público (Manual ou Edital via IA)</option>
+            <option value="enem">ENEM (Matérias pré-definidas + Tópicos editáveis)</option>
+            <option value="faculdade">Faculdade (Cadastro manual livre)</option>
+          </select>
+        </div>
+
+        <button type="submit" id="btn-register-submit" class="w-full py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white font-semibold text-sm shadow-md shadow-way-600/20 transition-all flex items-center justify-center gap-2">
+          <span>Iniciar minha jornada na Way</span>
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </button>
+      </form>
+
+      <p id="auth-error-msg" class="hidden mt-4 text-xs text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5 text-center"></p>
+    </div>
+  </main>
+
+  <!-- =====================================================================
+       SHELL PRINCIPAL DA PLATAFORMA (USUÁRIO AUTENTICADO)
+  ===================================================================== -->
+  <div id="app-shell" class="hidden min-h-screen flex bg-way-50">
+
+    <!-- Overlay Mobile para Sidebar -->
+    <div id="sidebar-overlay" class="fixed inset-0 bg-way-950/30 backdrop-blur-xs z-30 hidden lg:hidden"></div>
+
+    <!-- SIDEBAR DE NAVEGAÇÃO -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-white border-r border-way-100 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-300">
+      <!-- Topo da Sidebar -->
+      <div class="p-5 flex items-center justify-between border-b border-way-100/80">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-way-600 text-white flex items-center justify-center shadow-sm shadow-way-600/20">
+            <i data-lucide="compass" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <span class="text-xl font-extrabold text-way-950 tracking-tight block leading-none">Way</span>
+            <span class="text-[11px] font-medium text-way-600">Caminho de foco e paz</span>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-way-50 hover:text-way-800" aria-label="Fechar menu">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Resumo do Usuário -->
+      <div class="px-4 py-3.5 mx-3 mt-3 rounded-2xl bg-way-50/80 border border-way-100 flex items-center gap-3">
+        <div id="sidebar-avatar" class="w-10 h-10 rounded-full bg-way-200 text-way-900 font-bold flex items-center justify-center text-sm shrink-0">
+          W
+        </div>
+        <div class="min-w-0 flex-1">
+          <p id="sidebar-user-name" class="text-sm font-bold text-way-950 truncate">Estudante</p>
+          <div class="flex items-center gap-2 mt-0.5">
+            <span id="sidebar-user-modality" class="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-way-200/70 text-way-900">Modalidade</span>
+            <span class="text-xs font-semibold text-amber-600 flex items-center gap-0.5" title="Ofensiva (dias seguidos com mín. 2h)">
+              <i data-lucide="flame" class="w-3.5 h-3.5 fill-amber-500 text-amber-500"></i>
+              <span id="sidebar-streak">0</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Menu de Navegação -->
+      <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <button data-view="dashboard" class="nav-item active w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Painel Principal</span>
+        </button>
+
+        <button data-view="study" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="timer" class="w-4 h-4"></i>
+          <span>Estudo & Blocos 3:1</span>
+        </button>
+
+        <button data-view="subjects" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>Matérias & Tópicos</span>
+        </button>
+
+        <button data-view="notebook" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Gemini Notebook & IA</span>
+        </button>
+
+        <button data-view="reviews" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span>Revisões & Flashcards</span>
+        </button>
+
+        <button data-view="achievements" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+          <i data-lucide="award" class="w-4 h-4"></i>
+          <span>Conquistas da Jornada</span>
+        </button>
+
+        <div class="pt-3 mt-3 border-t border-way-100">
+          <button data-view="spiritual" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
+            <span class="flex items-center gap-3">
+              <i data-lucide="heart-handshake" class="w-4 h-4"></i>
+              <span>Espaço Espiritual</span>
+            </span>
+            <i data-lucide="lock" class="w-3.5 h-3.5 text-way-500"></i>
+          </button>
+
+          <button data-view="settings" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all mt-1">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+            <span>Configurações</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Mini Player de Áudio Local (IndexedDB) + Sair -->
+      <div class="p-3 border-t border-way-100 space-y-2">
+        <div class="p-2.5 rounded-xl bg-way-50 border border-way-100 flex items-center justify-between gap-2">
+          <button id="mini-audio-play" class="w-8 h-8 rounded-lg bg-way-600 text-white flex items-center justify-center hover:bg-way-700 transition-colors shrink-0" title="Tocar / Pausar música">
+            <i data-lucide="play" class="w-4 h-4"></i>
+          </button>
+          <div class="min-w-0 flex-1">
+            <p id="mini-audio-title" class="text-xs font-semibold text-way-950 truncate">Ambiente Sonoro</p>
+            <p id="mini-audio-mode-label" class="text-[10px] text-slate-500 truncate">Nenhuma faixa ativa</p>
+          </div>
+          <button id="btn-open-music-drawer-side" class="p-1.5 rounded-lg text-way-700 hover:bg-way-100 transition-colors" title="Abrir playlist">
+            <i data-lucide="music" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <button id="btn-logout" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span>Sair da conta</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ÁREA DE CONTEÚDO PRINCIPAL -->
+    <div class="flex-1 flex flex-col min-w-0">
+
+      <!-- HEADER SUPERIOR -->
+      <header class="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-way-100 px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="mobile-menu-btn" class="lg:hidden p-2 rounded-xl text-way-800 hover:bg-way-50" aria-label="Abrir menu">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="min-w-0">
+            <h2 id="current-view-title" class="text-lg sm:text-xl font-bold text-way-950 truncate">Painel Principal</h2>
+            <p id="daily-peace-quote" class="text-xs text-slate-500 truncate hidden sm:block">Respire fundo. Um passo firme hoje constrói o amanhã.</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+          <!-- Indicador de Cronômetro Ativo (quando em outra aba) -->
+          <button id="header-mini-timer" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-way-600 text-white text-xs font-mono font-bold shadow-sm hover:bg-way-700 transition-colors">
+            <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>
+            <span id="header-mini-timer-text">00:00:00</span>
+          </button>
+
+          <!-- Botão Revisão Relâmpago -->
+          <button id="btn-trigger-flash-review" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold transition-colors" title="Iniciar uma Revisão Relâmpago agora">
+            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-600"></i>
+            <span>Relâmpago</span>
+          </button>
+
+          <!-- Atalho Google Drive -->
+          <a id="header-drive-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden items-center gap-1.5 px-3 py-1.5 rounded-xl bg-way-50 hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold transition-colors" title="Abrir sua pasta no Google Drive">
+            <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-way-600"></i>
+            <span class="hidden md:inline">Meu Drive</span>
+          </a>
+
+          <!-- Botão Playlist -->
+          <button id="btn-open-music-drawer" class="p-2 rounded-xl bg-way-50 hover:bg-way-100 text-way-700 border border-way-100 transition-colors" title="Ambiente Sonoro (Playlist Local)">
+            <i data-lucide="headphones" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- CONTEÚDO DAS VIEWS -->
+      <div class="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto space-y-6">
+
+        <!-- ===============================================================
+             VIEW 1: PAINEL PRINCIPAL (DASHBOARD)
+        =============================================================== -->
+        <section id="view-dashboard" class="view-section space-y-6">
+          <!-- Banner de Boas-vindas & Meta Diária (2h para Ofensiva) -->
+          <div class="way-hero-card rounded-3xl p-6 text-white relative overflow-hidden shadow-lg shadow-way-900/10">
+            <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div class="space-y-2 max-w-xl">
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 backdrop-blur-xs px-3 py-1 rounded-full">
+                  <i data-lucide="sprout" class="w-3.5 h-3.5"></i>
+                  <span id="dash-modality-banner">Jornada Way</span>
+                </span>
+                <h3 id="dash-greeting" class="text-2xl sm:text-3xl font-bold tracking-tight">Paz e foco no seu caminho!</h3>
+                <p class="text-sm text-way-100">Complete pelo menos <strong>2 horas (120 min)</strong> de estudo hoje para manter sua ofensiva acesa.</p>
+              </div>
+
+              <!-- Progresso da Meta Diária -->
+              <div class="bg-white/15 backdrop-blur-md rounded-2xl p-4 min-w-[230px] border border-white/20">
+                <div class="flex items-center justify-between text-xs font-semibold mb-2">
+                  <span>Meta de Hoje</span>
+                  <span id="dash-today-minutes">0 / 120 min</span>
+                </div>
+                <div class="w-full h-2.5 bg-way-950/30 rounded-full overflow-hidden">
+                  <div id="dash-daily-goal-bar" class="h-full bg-emerald-300 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <p id="dash-goal-status" class="text-[11px] text-way-100 mt-2">Faltam 120 min para garantir a ofensiva de hoje.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cards de KPIs -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <!-- Ofensiva -->
+            <div class="way-card p-5">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ofensiva</span>
+                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <i data-lucide="flame" class="w-5 h-5"></i>
+                </div>
+              </div>
+              <p class="text-2xl font-extrabold text-way-950"><span id="dash-streak-days">0</span> <span class="text-sm font-medium text-slate-500">dias seguidos</span></p>
+              <p class="text-xs text-slate-500 mt-1">Meta mínima: 2h por dia</p>
+            </div>
+
+            <!-- Ciclo 3:1 -->
+            <div class="way-card p-5">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Ciclo de Blocos 3:1</span>
+                <div class="w-9 h-9 rounded-xl bg-way-100 text-way-700 flex items-center justify-center">
+                  <i data-lucide="repeat" class="w-5 h-5"></i>
+                </div>
+              </div>
+              <div id="dash-cycle-indicator" class="flex items-center gap-2 my-1">
+                <span class="cycle-dot" title="Bloco 1: Conteúdo Novo">1</span>
+                <span class="cycle-dot" title="Bloco 2: Conteúdo Novo">2</span>
+                <span class="cycle-dot" title="Bloco 3: Conteúdo Novo">3</span>
+                <span class="cycle-dot review-dot" title="Bloco 4: Revisão">R</span>
+              </div>
+              <p id="dash-cycle-caption" class="text-xs text-slate-500 mt-2">Próximo: Bloco 1 (Conteúdo Novo)</p>
+            </div>
+
+            <!-- Taxa de Acertos -->
+            <div class="way-card p-5">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Acertos em Questões</span>
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <i data-lucide="target" class="w-5 h-5"></i>
+                </div>
+              </div>
+              <p id="dash-accuracy-rate" class="text-2xl font-extrabold text-way-950">--%</p>
+              <p id="dash-questions-summary" class="text-xs text-slate-500 mt-1">0 questões registradas</p>
+            </div>
+
+            <!-- Conquistas -->
+            <div class="way-card p-5">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Conquistas</span>
+                <div class="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                  <i data-lucide="award" class="w-5 h-5"></i>
+                </div>
+              </div>
+              <p id="dash-achievements-count" class="text-2xl font-extrabold text-way-950">0 / 10</p>
+              <p class="text-xs text-slate-500 mt-1">Marcos alcançados na jornada</p>
+            </div>
+          </div>
+
+          <!-- Grid Inferior: Próximo Passo + Diagnóstico de Dificuldades -->
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+            <!-- Próximo Passo + Atalhos -->
+            <div class="lg:col-span-2 space-y-4">
+              <div id="dash-next-step-card" class="way-card p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h4 class="text-sm font-bold text-way-950 flex items-center gap-2">
+                    <i data-lucide="footprints" class="w-4 h-4 text-way-600"></i>
+                    <span>Próximo Passo da Caminhada</span>
+                  </h4>
+                </div>
+                <div id="dash-next-step-body" class="p-4 rounded-2xl bg-way-50 border border-way-100 space-y-2">
+                  <p class="text-xs font-semibold text-way-700 uppercase">Conteúdo Novo</p>
+                  <p class="text-sm text-slate-700">Escolha uma matéria e inicie seu bloco de Estudo Reverso com o cronômetro contínuo.</p>
+                </div>
+                <button id="btn-dash-go-study" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2">
+                  <i data-lucide="play-circle" class="w-4 h-4"></i>
+                  <span>Ir para Sessão de Estudo</span>
+                </button>
+              </div>
+
+              <!-- Central de Links Rápidos -->
+              <div class="way-card p-5 space-y-3">
+                <h4 class="text-sm font-bold text-way-950 flex items-center gap-2">
+                  <i data-lucide="link" class="w-4 h-4 text-way-600"></i>
+                  <span>Integrações Conectadas</span>
+                </h4>
+                <div id="dash-integrations-box" class="space-y-2 text-xs">
+                  <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span class="flex items-center gap-2 font-medium text-slate-700">
+                      <i data-lucide="hard-drive" class="w-4 h-4 text-way-600"></i>
+                      Pasta Google Drive
+                    </span>
+                    <span id="dash-drive-status" class="text-slate-400">Não configurada</span>
+                  </div>
+                  <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <span class="flex items-center gap-2 font-medium text-slate-700">
+                      <i data-lucide="sparkles" class="w-4 h-4 text-way-600"></i>
+                      Gemini API (IA)
+                    </span>
+                    <span id="dash-ai-status" class="text-slate-400">Não configurada</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Diagnóstico de Desempenho por Matéria -->
+            <div class="lg:col-span-3 way-card p-5 flex flex-col">
+              <div class="flex items-center justify-between mb-4">
+                <div>
+                  <h4 class="text-sm font-bold text-way-950 flex items-center gap-2">
+                    <i data-lucide="activity" class="w-4 h-4 text-way-600"></i>
+                    <span>Diagnóstico de Desempenho (Termômetro de Dificuldade)</span>
+                  </h4>
+                  <p class="text-xs text-slate-500 mt-0.5">As matérias com menor taxa de acerto guiam suas Revisões Direcionadas e Relâmpago.</p>
+                </div>
+              </div>
+              <div id="dash-diagnostics-list" class="space-y-3 flex-1">
+                <div class="text-center py-10 text-slate-400 text-sm">
+                  Registre questões resolvidas para visualizar seu diagnóstico detalhado por matéria.
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 2: ESTUDO & BLOCOS 3:1 (CRONÔMETRO + ESTUDO REVERSO)
+        =============================================================== -->
+        <section id="view-study" class="view-section hidden space-y-6">
+          <!-- Barra do Ciclo 3:1 -->
+          <div class="way-card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-base font-bold text-way-950">Sistema de Blocos (Regra 3:1)</h3>
+              <p class="text-xs text-slate-500 mt-0.5">3 blocos de conteúdo novo para 1 bloco de revisão (sequencial ou direcionada por dificuldade).</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div id="study-cycle-steps" class="flex items-center gap-2">
+                <span class="cycle-pill active">1 · Novo</span>
+                <span class="cycle-pill">2 · Novo</span>
+                <span class="cycle-pill">3 · Novo</span>
+                <span class="cycle-pill review">4 · Revisão</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Coluna Esquerda: Cronômetro Contínuo & Seleção -->
+            <div class="lg:col-span-5 space-y-4">
+              <div class="way-card p-6 text-center space-y-5">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-way-50 border border-way-200 text-xs font-semibold text-way-800">
+                  <i data-lucide="clock" class="w-3.5 h-3.5 text-way-600"></i>
+                  <span id="study-block-type-badge">Bloco de Conteúdo Novo</span>
+                </div>
+
+                <!-- Display do Cronômetro -->
+                <div class="py-2">
+                  <div id="timer-display" class="text-5xl sm:text-6xl font-mono font-extrabold text-way-950 tracking-tight">00:00:00</div>
+                  <p class="text-xs text-slate-500 mt-2">O cronômetro contabiliza todas as etapas: Preparação, PDF e Questões.</p>
+                </div>
+
+                <!-- Controles -->
+                <div class="flex items-center justify-center gap-3">
+                  <button id="btn-timer-toggle" class="px-6 py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white font-semibold text-sm shadow-md shadow-way-600/20 transition-all flex items-center gap-2">
+                    <i data-lucide="play" class="w-4 h-4"></i>
+                    <span>Iniciar</span>
+                  </button>
+                  <button id="btn-timer-finish" class="px-5 py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-sm transition-all flex items-center gap-2">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    <span>Concluir Bloco</span>
+                  </button>
+                  <button id="btn-timer-reset" class="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors" title="Zerar cronômetro">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                  </button>
+                </div>
+
+                <!-- Seleção de Matéria e Tópico -->
+                <div class="pt-4 border-t border-way-100 text-left space-y-3">
+                  <div>
+                    <label for="study-subject-select" class="block text-xs font-semibold text-slate-600 mb-1">Matéria do Bloco</label>
+                    <select id="study-subject-select" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                      <option value="">Selecione uma matéria...</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="study-topic-select" class="block text-xs font-semibold text-slate-600 mb-1">Tópico / Assunto</label>
+                    <select id="study-topic-select" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                      <option value="">Selecione um tópico...</option>
+                    </select>
+                  </div>
+
+                  <!-- Tipo de bloco manual (caso queira forçar Revisão Direcionada) -->
+                  <div class="flex items-center justify-between pt-1">
+                    <label class="text-xs font-medium text-slate-600">Modo do bloco:</label>
+                    <select id="study-mode-override" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-way-50 border border-way-200 text-way-800 outline-none">
+                      <option value="auto">Automático (Ciclo 3:1)</option>
+                      <option value="new">Forçar Conteúdo Novo</option>
+                      <option value="review-queue">Revisão Sequencial (Fila)</option>
+                      <option value="review-weak">Revisão Direcionada (Dificuldade)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Coluna Direita: Fluxo Guiado do Estudo Reverso -->
+            <div class="lg:col-span-7 space-y-4">
+              <!-- Etapa 1: Preparação -->
+              <div class="way-card p-5 space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-way-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <div>
+                      <h4 class="text-sm font-bold text-way-950">Preparação (Antes de ler o PDF)</h4>
+                      <p class="text-xs text-slate-500">Resumo curto, resumo em áudio e 10 flashcards do tópico selecionado.</p>
+                    </div>
+                  </div>
+                  <button id="btn-go-reverse-prep" class="px-3 py-1.5 rounded-lg bg-way-50 hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold transition-colors">
+                    Gerar / Importar Material
+                  </button>
+                </div>
+
+                <!-- Visualização rápida do Estudo Reverso já salvo para o tópico -->
+                <div id="study-prep-preview" class="p-4 rounded-2xl bg-way-50/70 border border-way-100 text-xs text-slate-600 space-y-2">
+                  Selecione uma matéria e tópico ao lado para carregar o resumo curto, o áudio e os 10 flashcards salvos.
+                </div>
+              </div>
+
+              <!-- Etapa 2: Estudo Efetivo -->
+              <div class="way-card p-5 space-y-3">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-full bg-way-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                    <div>
+                      <h4 class="text-sm font-bold text-way-950">Estudo Efetivo do Material (PDF)</h4>
+                      <p class="text-xs text-slate-500">Leia e estude o PDF normalmente enquanto o cronômetro registra seu foco.</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <a id="study-drive-btn" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold items-center gap-1.5">
+                      <i data-lucide="hard-drive" class="w-3.5 h-3.5"></i>
+                      <span>Abrir Drive</span>
+                    </a>
+                    <a id="study-notebook-btn" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-lg bg-way-100 hover:bg-way-200 text-way-900 text-xs font-semibold items-center gap-1.5">
+                      <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                      <span>Abrir Caderno</span>
+                    </a>
+                  </div>
+                </div>
+                <label class="flex items-center gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-100 cursor-pointer">
+                  <input id="study-step2-check" type="checkbox" class="w-4 h-4 rounded accent-way-600" />
+                  <span class="text-xs font-medium text-slate-700">Concluí a leitura efetiva do PDF / material deste tópico</span>
+                </label>
+              </div>
+
+              <!-- Etapa 3: Prática e Registro de Questões -->
+              <div class="way-card p-5 space-y-4">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-7 h-7 rounded-full bg-way-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+                  <div>
+                    <h4 class="text-sm font-bold text-way-950">Prática Externa e Registro de Questões</h4>
+                    <p class="text-xs text-slate-500">Resolva questões na sua plataforma externa e registre aqui os acertos e erros.</p>
+                  </div>
+                </div>
+
+                <form id="question-log-form" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label for="log-q-total" class="block text-xs font-semibold text-slate-600 mb-1">Total de Questões</label>
+                    <input id="log-q-total" type="number" min="1" required placeholder="Ex: 20"
+                      class="way-input w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                  </div>
+                  <div>
+                    <label for="log-q-correct" class="block text-xs font-semibold text-slate-600 mb-1">Acertos</label>
+                    <input id="log-q-correct" type="number" min="0" required placeholder="Ex: 16"
+                      class="way-input w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                  </div>
+                  <div class="flex items-end">
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold transition-colors">
+                      Registrar Desempenho
+                    </button>
+                  </div>
+                </form>
+                <p id="log-q-preview" class="text-xs text-slate-500 hidden"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 3: MATÉRIAS & TÓPICOS (ENEM / CONCURSO + IA / FACULDADE)
+        =============================================================== -->
+        <section id="view-subjects" class="view-section hidden space-y-6">
+          <div class="way-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-way-950">Suas Matérias e Tópicos</h3>
+                <span id="subjects-modality-badge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-way-100 text-way-800 uppercase">Modalidade</span>
+              </div>
+              <p class="text-xs text-slate-500 mt-1">Edite matérias, renomeie tópicos livremente e vincule o caderno do Gemini Notebook de cada disciplina.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-open-edital-modal" class="px-4 py-2.5 rounded-xl bg-way-100 hover:bg-way-200 text-way-900 text-xs font-semibold transition-colors flex items-center gap-1.5">
+                <i data-lucide="file-scan" class="w-4 h-4"></i>
+                <span>Extrair Edital com IA</span>
+              </button>
+              <button id="btn-add-subject" class="px-4 py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                <span>Nova Matéria</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Grid de Matérias -->
+          <div id="subjects-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <!-- Preenchido dinamicamente pelo app.js -->
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 4: GEMINI NOTEBOOK & ESTUDO REVERSO (PDF.JS + GEMINI API)
+        =============================================================== -->
+        <section id="view-notebook" class="view-section hidden space-y-6">
+          <!-- Fluxo 1: Da Way para o Gemini Notebook -->
+          <div class="way-card p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-way-600">Fluxo 1 · Integração Externa</span>
+                <h3 class="text-base font-bold text-way-950">Da Way para o Gemini Notebook (NotebookLM)</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Copie automaticamente o roteiro estruturado do tópico para gerar resumos, podcasts, flashcards e resumos em vídeo no NotebookLM.</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label for="nb-flow1-subject" class="block text-xs font-semibold text-slate-600 mb-1">Matéria</label>
+                <select id="nb-flow1-subject" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                  <option value="">Selecione uma matéria...</option>
+                </select>
+              </div>
+              <div>
+                <label for="nb-flow1-topic" class="block text-xs font-semibold text-slate-600 mb-1">Tópico (opcional)</label>
+                <select id="nb-flow1-topic" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                  <option value="">Todos os tópicos da matéria</option>
+                </select>
+              </div>
+              <div class="flex items-end">
+                <button id="btn-send-to-notebooklm" class="w-full py-2.5 px-4 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold shadow-sm transition-colors flex items-center justify-center gap-2">
+                  <i data-lucide="external-link" class="w-4 h-4"></i>
+                  <span>Abrir / Enviar para o Gemini Notebook</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Salvar Link Direto do Caderno da Matéria -->
+            <div class="pt-3 border-t border-way-100 flex flex-col sm:flex-row gap-3 items-end">
+              <div class="flex-1 w-full">
+                <label for="nb-link-input" class="block text-xs font-semibold text-slate-600 mb-1">Link direto do caderno desta matéria no Gemini Notebook</label>
+                <input id="nb-link-input" type="url" placeholder="https://notebooklm.google.com/notebook/..."
+                  class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+              </div>
+              <button id="btn-save-nb-link" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-way-100 hover:bg-way-200 text-way-900 text-xs font-semibold transition-colors">
+                Salvar Link na Matéria
+              </button>
+            </div>
+          </div>
+
+          <!-- Fluxo 2: Do Gemini Notebook / PDF para a Way (Estudo Reverso) -->
+          <div class="way-card p-6 space-y-5">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-way-600">Fluxo 2 · Estudo Reverso com IA</span>
+              <h3 class="text-base font-bold text-way-950">Importar PDF ou Texto do Gemini Notebook para a Way</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Envie o PDF do assunto ou cole textos/guias exportados. A Gemini API gera automaticamente o Resumo Curto, o Roteiro de Áudio (TTS) e 10 Flashcards salvos na nuvem.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label for="rev-subject-select" class="block text-xs font-semibold text-slate-600 mb-1">Matéria de Destino</label>
+                <select id="rev-subject-select" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                  <option value="">Selecione uma matéria...</option>
+                </select>
+              </div>
+              <div>
+                <label for="rev-topic-select" class="block text-xs font-semibold text-slate-600 mb-1">Tópico de Destino</label>
+                <select id="rev-topic-select" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                  <option value="">Selecione um tópico...</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Upload PDF (PDF.js) -->
+            <div class="p-4 rounded-2xl border-2 border-dashed border-way-200 bg-way-50/50 hover:bg-way-50 transition-colors">
+              <label for="rev-pdf-input" class="flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-white text-way-600 flex items-center justify-center shadow-xs border border-way-100">
+                    <i data-lucide="file-up" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <p class="text-sm font-semibold text-way-950">Carregar arquivo PDF (leitura local com PDF.js)</p>
+                    <p id="rev-pdf-status" class="text-xs text-slate-500">Nenhum PDF selecionado. O texto será extraído direto no navegador.</p>
+                  </div>
+                </div>
+                <span class="px-3.5 py-2 rounded-xl bg-white border border-way-200 text-xs font-semibold text-way-800">Escolher PDF</span>
+              </label>
+              <input id="rev-pdf-input" type="file" accept="application/pdf" class="hidden" />
+            </div>
+
+            <!-- Ou Colar Texto -->
+            <div>
+              <label for="rev-text-input" class="block text-xs font-semibold text-slate-600 mb-1">Ou cole o texto, resumo ou guia exportado do Gemini Notebook / Google Docs</label>
+              <textarea id="rev-text-input" rows="5" placeholder="O texto extraído do PDF aparecerá aqui, ou você pode colar diretamente seu material..."
+                class="way-input w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white resize-y"></textarea>
+            </div>
+
+            <div class="flex items-center justify-between flex-wrap gap-3">
+              <p class="text-xs text-slate-500">Requer sua Gemini API Key salva na aba <strong>Configurações</strong>.</p>
+              <button id="btn-process-reverse-study" class="px-5 py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold shadow-md shadow-way-600/20 transition-all flex items-center gap-2">
+                <i data-lucide="wand-2" class="w-4 h-4"></i>
+                <span>Gerar Estudo Reverso (Resumo + Áudio + 10 Flashcards)</span>
+              </button>
+            </div>
+
+            <!-- Resultados Gerados / Salvos -->
+            <div id="rev-results-wrapper" class="hidden pt-5 border-t border-way-100 space-y-4">
+              <div class="flex flex-wrap gap-2 border-b border-way-100 pb-3">
+                <button data-revtab="summary" class="rev-result-tab active px-4 py-2 rounded-xl text-xs font-semibold transition-all">1. Resumo Curto</button>
+                <button data-revtab="audio" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">2. Resumo em Áudio (TTS)</button>
+                <button data-revtab="flashcards" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">3. 10 Flashcards</button>
+              </div>
+
+              <!-- Painel 1: Resumo Curto -->
+              <div id="rev-panel-summary" class="rev-result-panel">
+                <div id="rev-summary-output" class="prose prose-sm max-w-none bg-way-50/60 border border-way-100 rounded-2xl p-5 text-slate-700 whitespace-pre-line leading-relaxed"></div>
+              </div>
+
+              <!-- Painel 2: Resumo em Áudio (Web Speech API) -->
+              <div id="rev-panel-audio" class="rev-result-panel hidden space-y-4">
+                <div class="p-4 rounded-2xl bg-way-50 border border-way-200 flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-2">
+                    <button id="btn-tts-play" class="px-4 py-2 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold flex items-center gap-1.5">
+                      <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                      <span>Ouvir</span>
+                    </button>
+                    <button id="btn-tts-pause" class="px-3 py-2 rounded-xl bg-white hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold flex items-center gap-1.5">
+                      <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+                      <span>Pausar</span>
+                    </button>
+                    <button id="btn-tts-stop" class="px-3 py-2 rounded-xl bg-white hover:bg-red-50 text-slate-600 hover:text-red-600 border border-slate-200 text-xs font-semibold flex items-center gap-1.5">
+                      <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                      <span>Parar</span>
+                    </button>
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    <label for="tts-rate" class="text-xs font-semibold text-slate-600">Velocidade:</label>
+                    <select id="tts-rate" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-way-200 text-way-900 outline-none">
+                      <option value="0.75">0.75x</option>
+                      <option value="1" selected>1.0x</option>
+                      <option value="1.25">1.25x</option>
+                      <option value="1.5">1.5x</option>
+                      <option value="1.75">1.75x</option>
+                      <option value="2">2.0x</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="rev-audio-script-output" class="bg-white border border-slate-200 rounded-2xl p-5 text-sm text-slate-700 whitespace-pre-line leading-relaxed"></div>
+              </div>
+
+              <!-- Painel 3: 10 Flashcards -->
+              <div id="rev-panel-flashcards" class="rev-result-panel hidden">
+                <div id="rev-flashcards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 5: REVISÕES & FLASHCARDS (FILA 3:1 + DIRECIONADA)
+        =============================================================== -->
+        <section id="view-reviews" class="view-section hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Fila Sequencial de Revisão -->
+            <div class="way-card p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-way-950 flex items-center gap-2">
+                    <i data-lucide="list-ordered" class="w-4 h-4 text-way-600"></i>
+                    <span>Fila Sequencial de Revisão (Regra 3:1)</span>
+                  </h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Revisa do 1º tópico estudado em diante, sem acumular revisões atrasadas.</p>
+                </div>
+              </div>
+              <div id="review-queue-list" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                <p class="text-xs text-slate-400 text-center py-6">Conclua blocos de conteúdo novo para alimentar sua fila sequencial.</p>
+              </div>
+            </div>
+
+            <!-- Revisão Direcionada por Dificuldade -->
+            <div class="way-card p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-way-950 flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600"></i>
+                    <span>Revisão Direcionada (Pontos de Atenção)</span>
+                  </h3>
+                  <p class="text-xs text-slate-500 mt-0.5">Tópicos e matérias com menor taxa de acerto nas questões.</p>
+                </div>
+                <button id="btn-manual-flash-review" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold flex items-center gap-1">
+                  <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                  <span>Relâmpago</span>
+                </button>
+              </div>
+              <div id="review-weak-list" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                <p class="text-xs text-slate-400 text-center py-6">Registre suas questões para identificar automaticamente os pontos fracos.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prática Interativa de Flashcards -->
+          <div class="way-card p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-base font-bold text-way-950">Prática de Flashcards</h3>
+                <p class="text-xs text-slate-500">Clique no cartão para revelar a resposta. Alimentado pelo seu Estudo Reverso.</p>
+              </div>
+              <select id="flashcard-filter-subject" class="way-input px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold outline-none focus:border-way-500">
+                <option value="all">Todas as matérias</option>
+              </select>
+            </div>
+
+            <div id="flashcard-stage" class="max-w-xl mx-auto space-y-4">
+              <div id="active-flashcard" class="flashcard-box min-h-[200px] p-6 rounded-3xl bg-way-50 border-2 border-way-200 flex flex-col items-center justify-center text-center cursor-pointer transition-all hover:shadow-md">
+                <span id="flashcard-side-badge" class="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-way-200 text-way-900 mb-3">Pergunta</span>
+                <p id="flashcard-text" class="text-base sm:text-lg font-semibold text-way-950 leading-relaxed">
+                  Gere flashcards na aba "Gemini Notebook & IA" para praticar aqui.
+                </p>
+                <span class="text-[11px] text-slate-400 mt-4">Toque para virar o cartão</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-3">
+                <button id="btn-fc-prev" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Anterior</button>
+                <span id="flashcard-counter" class="text-xs font-semibold text-slate-500">0 / 0</span>
+                <button id="btn-fc-next" class="px-4 py-2 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold">Próximo</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Histórico Recente de Questões -->
+          <div class="way-card p-5 space-y-3">
+            <h3 class="text-sm font-bold text-way-950">Histórico Recente de Questões</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="border-b border-way-100 text-slate-500 uppercase">
+                    <th class="py-2.5 pr-4">Data</th>
+                    <th class="py-2.5 pr-4">Matéria</th>
+                    <th class="py-2.5 pr-4">Tópico</th>
+                    <th class="py-2.5 pr-4">Questões</th>
+                    <th class="py-2.5 pr-4">Acertos</th>
+                    <th class="py-2.5">Aproveitamento</th>
+                  </tr>
+                </thead>
+                <tbody id="questions-history-tbody" class="divide-y divide-slate-100">
+                  <tr>
+                    <td colspan="6" class="py-6 text-center text-slate-400">Nenhum registro de questões ainda.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 6: CONQUISTAS DA JORNADA
+        =============================================================== -->
+        <section id="view-achievements" class="view-section hidden space-y-6">
+          <div class="way-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <span class="text-xs font-bold uppercase tracking-wider text-way-600">Sua Evolução no Caminho</span>
+              <h3 id="ach-rank-title" class="text-2xl font-extrabold text-way-950 mt-0.5">Primeiro Passo</h3>
+              <p class="text-xs text-slate-500 mt-1">Cada marco celebra sua disciplina, constância e superação ao longo da jornada Way.</p>
+            </div>
+            <div class="text-right">
+              <p id="ach-progress-text" class="text-sm font-bold text-way-800">0 de 10 medalhas</p>
+              <div class="w-48 h-2.5 bg-way-100 rounded-full overflow-hidden mt-1.5">
+                <div id="ach-progress-bar" class="h-full bg-way-600 rounded-full transition-all duration-500" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="achievements-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Preenchido dinamicamente pelo app.js -->
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 7: ESPAÇO ESPIRITUAL & DIÁRIO DE JORNADA (PROTEGIDO POR SENHA)
+        =============================================================== -->
+        <section id="view-spiritual" class="view-section hidden space-y-6">
+          <!-- Tela de Bloqueio / Definição de Senha -->
+          <div id="spiritual-lock-screen" class="max-w-md mx-auto way-card p-8 text-center space-y-5 my-8">
+            <div class="w-14 h-14 rounded-2xl bg-way-100 text-way-700 flex items-center justify-center mx-auto">
+              <i data-lucide="lock" class="w-7 h-7"></i>
+            </div>
+            <div>
+              <h3 id="spiritual-lock-title" class="text-xl font-bold text-way-950 font-serif">Espaço Espiritual Protegido</h3>
+              <p id="spiritual-lock-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Um lugar reservado para suas meditações na Palavra de Deus e relatos íntimos da sua preparação.
+              </p>
+            </div>
+
+            <form id="spiritual-unlock-form" class="space-y-3 text-left">
+              <div class="relative">
+                <input id="spiritual-password-input" type="password" required placeholder="Digite a senha do Espaço Espiritual"
+                  class="way-input w-full pl-4 pr-11 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                <button type="button" data-target="spiritual-password-input" class="toggle-password-btn absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-way-700 p-1">
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+              <button type="submit" id="btn-spiritual-unlock" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold transition-colors">
+                Desbloquear Espaço
+              </button>
+            </form>
+            <p id="spiritual-lock-error" class="hidden text-xs text-red-600"></p>
+          </div>
+
+          <!-- Conteúdo Desbloqueado -->
+          <div id="spiritual-content" class="hidden space-y-6">
+            <div class="way-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-way-50 to-white">
+              <div>
+                <h3 class="text-lg font-bold text-way-950 font-serif">Espaço Espiritual & Diário de Jornada</h3>
+                <p class="text-xs text-slate-600 mt-0.5 italic font-serif">"Entrega o teu caminho ao Senhor; confia nele, e ele o fará." — Salmos 37:5</p>
+              </div>
+              <button id="btn-lock-spiritual" class="px-3.5 py-2 rounded-xl bg-white hover:bg-way-50 text-way-800 border border-way-200 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
+                <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                <span>Trancar Aba</span>
+              </button>
+            </div>
+
+            <!-- Sub-abas: Meditações Bíblicas | Relatos da Preparação -->
+            <div class="flex gap-2">
+              <button data-sptab="bible" class="spiritual-subtab active px-4 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2">
+                <i data-lucide="book-heart" class="w-4 h-4"></i>
+                <span>Meditações Bíblicas</span>
+              </button>
+              <button data-sptab="journal" class="spiritual-subtab px-4 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-2">
+                <i data-lucide="feather" class="w-4 h-4"></i>
+                <span>Relatos da Preparação</span>
+              </button>
+            </div>
+
+            <!-- Painel Meditações Bíblicas -->
+            <div id="spiritual-tab-bible" class="spiritual-panel grid grid-cols-1 lg:grid-cols-5 gap-6">
+              <form id="bible-meditation-form" class="lg:col-span-2 way-card p-5 space-y-3 h-fit">
+                <h4 class="text-sm font-bold text-way-950 font-serif">Nova Meditação Bíblica</h4>
+                <div>
+                  <label for="bible-ref" class="block text-xs font-semibold text-slate-600 mb-1">Referência Bíblica</label>
+                  <input id="bible-ref" type="text" required placeholder="Ex: Josué 1:9"
+                    class="way-input w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                </div>
+                <div>
+                  <label for="bible-title" class="block text-xs font-semibold text-slate-600 mb-1">Tema / Título</label>
+                  <input id="bible-title" type="text" required placeholder="Ex: Coragem nos dias difíceis"
+                    class="way-input w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                </div>
+                <div>
+                  <label for="bible-text" class="block text-xs font-semibold text-slate-600 mb-1">Reflexão e Meditação</label>
+                  <textarea id="bible-text" rows="5" required placeholder="O que Deus falou ao seu coração hoje..."
+                    class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-serif outline-none focus:border-way-500 focus:bg-white resize-y"></textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold transition-colors">
+                  Salvar Meditação
+                </button>
+              </form>
+
+              <div id="bible-meditations-list" class="lg:col-span-3 space-y-3">
+                <!-- Lista dinâmica -->
+              </div>
+            </div>
+
+            <!-- Painel Relatos da Preparação -->
+            <div id="spiritual-tab-journal" class="spiritual-panel hidden grid grid-cols-1 lg:grid-cols-5 gap-6">
+              <form id="prep-journal-form" class="lg:col-span-2 way-card p-5 space-y-3 h-fit">
+                <h4 class="text-sm font-bold text-way-950 font-serif">Novo Relato da Jornada</h4>
+                <div>
+                  <label for="journal-title" class="block text-xs font-semibold text-slate-600 mb-1">Título do Relato</label>
+                  <input id="journal-title" type="text" required placeholder="Ex: Semana cansativa, mas sigo firme"
+                    class="way-input w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                </div>
+                <div>
+                  <label for="journal-mood" class="block text-xs font-semibold text-slate-600 mb-1">Como está seu coração hoje?</label>
+                  <select id="journal-mood" class="way-input w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                    <option value="Em paz">Em paz e confiante</option>
+                    <option value="Grato">Grato(a) pelas conquistas</option>
+                    <option value="Cansado">Cansado(a), mas perseverando</option>
+                    <option value="Ansioso">Ansioso(a), entregando a Deus</option>
+                    <option value="Renovado">Renovado(a) e motivado(a)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="journal-text" class="block text-xs font-semibold text-slate-600 mb-1">Seu Desabafo e Testemunho</label>
+                  <textarea id="journal-text" rows="5" required placeholder="Registre suas vivências para relembrar no final da caminhada tudo o que você superou com Deus..."
+                    class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-serif outline-none focus:border-way-500 focus:bg-white resize-y"></textarea>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold transition-colors">
+                  Registrar na Jornada
+                </button>
+              </form>
+
+              <div id="prep-journal-list" class="lg:col-span-3 space-y-3">
+                <!-- Lista dinâmica -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             VIEW 8: CONFIGURAÇÕES (API KEY GEMINI + GOOGLE DRIVE + CONTA)
+        =============================================================== -->
+        <section id="view-settings" class="view-section hidden space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Segurança da Chave Gemini API & Google Drive -->
+            <form id="settings-integrations-form" class="way-card p-6 space-y-4">
+              <div>
+                <h3 class="text-base font-bold text-way-950 flex items-center gap-2">
+                  <i data-lucide="key-round" class="w-4 h-4 text-way-600"></i>
+                  <span>Chave de IA e Google Drive</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-1">Salvos de forma privada na sua conta no Firestore. Nunca ficam expostos no código do GitHub.</p>
+              </div>
+
+              <div>
+                <label for="settings-gemini-key" class="block text-xs font-semibold text-slate-600 mb-1">Gemini API Key (Google AI Studio)</label>
+                <div class="relative">
+                  <input id="settings-gemini-key" type="password" placeholder="AIzaSy..."
+                    class="way-input w-full pl-4 pr-11 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                  <button type="button" data-target="settings-gemini-key" class="toggle-password-btn absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-way-700 p-1">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-1">Usada para extrair editais de concurso e gerar o Estudo Reverso (resumo, áudio e 10 flashcards).</p>
+              </div>
+
+              <div>
+                <label for="settings-drive-link" class="block text-xs font-semibold text-slate-600 mb-1">Link da sua Pasta no Google Drive</label>
+                <input id="settings-drive-link" type="url" placeholder="https://drive.google.com/drive/folders/..."
+                  class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                <p class="text-[11px] text-slate-400 mt-1">Centraliza o acesso aos seus PDFs e materiais de estudo em um clique.</p>
+              </div>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold transition-colors">
+                Salvar Integrações Privadas
+              </button>
+            </form>
+
+            <!-- Perfil, Modalidade e Senha Espiritual -->
+            <div class="space-y-6">
+              <form id="settings-profile-form" class="way-card p-6 space-y-4">
+                <h3 class="text-base font-bold text-way-950 flex items-center gap-2">
+                  <i data-lucide="user-cog" class="w-4 h-4 text-way-600"></i>
+                  <span>Perfil e Modalidade</span>
+                </h3>
+
+                <div>
+                  <label for="settings-name" class="block text-xs font-semibold text-slate-600 mb-1">Nome de Exibição</label>
+                  <input id="settings-name" type="text" required
+                    class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                </div>
+
+                <div>
+                  <label for="settings-modality" class="block text-xs font-semibold text-slate-600 mb-1">Modalidade de Estudo</label>
+                  <select id="settings-modality" class="way-input w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+                    <option value="concurso">Concurso Público</option>
+                    <option value="enem">ENEM</option>
+                    <option value="faculdade">Faculdade</option>
+                  </select>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-way-100 hover:bg-way-200 text-way-900 text-sm font-semibold transition-colors">
+                  Atualizar Perfil
+                </button>
+              </form>
+
+              <form id="settings-spiritual-pass-form" class="way-card p-6 space-y-3">
+                <h3 class="text-sm font-bold text-way-950 flex items-center gap-2">
+                  <i data-lucide="shield-check" class="w-4 h-4 text-way-600"></i>
+                  <span>Alterar Senha do Espaço Espiritual</span>
+                </h3>
+                <div class="relative">
+                  <input id="settings-new-spiritual-pass" type="password" minlength="4" required placeholder="Nova senha (mín. 4 caracteres)"
+                    class="way-input w-full pl-4 pr-11 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+                  <button type="button" data-target="settings-new-spiritual-pass" class="toggle-password-btn absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-way-700 p-1">
+                    <i data-lucide="eye" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <button type="submit" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors">
+                  Salvar Nova Senha Espiritual
+                </button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: REVISÃO RELÂMPAGO (SURPRESA GUIADA POR DIFICULDADE)
+  ===================================================================== -->
+  <div id="flash-review-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-way-950/50 backdrop-blur-xs">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-amber-200 space-y-5 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+            <i data-lucide="zap" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-widest text-amber-600">Revisão Relâmpago Surpresa</span>
+            <h3 id="flash-modal-subject" class="text-lg font-bold text-way-950">Hora de reforçar um ponto crítico!</h3>
+          </div>
+        </div>
+        <button id="btn-close-flash-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p id="flash-modal-reason" class="text-xs text-slate-600 bg-amber-50/70 border border-amber-100 rounded-xl p-3">
+        Detectamos que esta matéria precisa de reforço rápido para elevar sua taxa de acertos.
+      </p>
+
+      <!-- Card Interativo da Revisão Relâmpago -->
+      <div id="flash-modal-card" class="p-5 rounded-2xl bg-way-50 border-2 border-way-200 text-center cursor-pointer min-h-[150px] flex flex-col items-center justify-center">
+        <span id="flash-modal-side" class="text-[10px] font-bold uppercase tracking-widest text-way-700 mb-2">Pergunta</span>
+        <p id="flash-modal-question" class="text-sm font-semibold text-way-950">Carregando revisão...</p>
+        <span class="text-[11px] text-slate-400 mt-3">Clique para ver a resposta</span>
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <button id="btn-flash-snooze" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold">
+          Lembrar depois
+        </button>
+        <button id="btn-flash-complete" class="px-5 py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5">
+          <i data-lucide="check" class="w-4 h-4"></i>
+          <span>Concluir Revisão Relâmpago</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: EXTRAÇÃO AUTOMÁTICA DE EDITAL POR IA (CONCURSO PÚBLICO)
+  ===================================================================== -->
+  <div id="edital-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-way-950/50 backdrop-blur-xs">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-way-100 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-way-950">Organizar Edital Automaticamente com IA</h3>
+          <p class="text-xs text-slate-500">Anexe o PDF do edital ou cole o conteúdo programático para extrair matérias e tópicos.</p>
+        </div>
+        <button id="btn-close-edital-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-3.5 rounded-2xl border-2 border-dashed border-way-200 bg-way-50/50">
+        <label for="edital-pdf-input" class="flex items-center justify-between gap-3 cursor-pointer">
+          <span class="text-xs font-semibold text-way-900 flex items-center gap-2">
+            <i data-lucide="file-text" class="w-4 h-4 text-way-600"></i>
+            <span id="edital-pdf-status">Selecionar PDF do Edital (opcional)</span>
+          </span>
+          <span class="px-3 py-1.5 rounded-lg bg-white border border-way-200 text-xs font-semibold text-way-800">Enviar PDF</span>
+        </label>
+        <input id="edital-pdf-input" type="file" accept="application/pdf" class="hidden" />
+      </div>
+
+      <div>
+        <label for="edital-text-input" class="block text-xs font-semibold text-slate-600 mb-1">Texto do Conteúdo Programático</label>
+        <textarea id="edital-text-input" rows="5" placeholder="Cole aqui o conteúdo programático do edital (ou carregue o PDF acima)..."
+          class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-way-500 focus:bg-white"></textarea>
+      </div>
+
+      <div>
+        <label for="edital-filter-subjects" class="block text-xs font-semibold text-slate-600 mb-1">Filtrar apenas matérias específicas (opcional)</label>
+        <input id="edital-filter-subjects" type="text" placeholder="Ex: Língua Portuguesa, Direito Administrativo, Raciocínio Lógico"
+          class="way-input w-full px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none focus:border-way-500 focus:bg-white" />
+      </div>
+
+      <div id="edital-preview-box" class="hidden p-4 rounded-2xl bg-way-50 border border-way-200 space-y-2 max-h-52 overflow-y-auto">
+        <p class="text-xs font-bold text-way-900">Matérias e tópicos identificados:</p>
+        <div id="edital-preview-list" class="space-y-2 text-xs text-slate-700"></div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button id="btn-extract-edital" class="px-4 py-2.5 rounded-xl bg-way-100 hover:bg-way-200 text-way-900 text-xs font-semibold flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Analisar com IA</span>
+        </button>
+        <button id="btn-confirm-edital-import" class="hidden px-5 py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold">
+          Importar para Minhas Matérias
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: ADICIONAR / EDITAR MATÉRIA
+  ===================================================================== -->
+  <div id="subject-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-way-950/50 backdrop-blur-xs">
+    <form id="subject-form" class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-way-100 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="subject-modal-title" class="text-base font-bold text-way-950">Nova Matéria</h3>
+        <button type="button" id="btn-close-subject-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input type="hidden" id="subject-edit-id" />
+      <div>
+        <label for="subject-name-input" class="block text-xs font-semibold text-slate-600 mb-1">Nome da Matéria</label>
+        <input id="subject-name-input" type="text" required placeholder="Ex: Direito Constitucional"
+          class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+      </div>
+      <div>
+        <label for="subject-nb-url-input" class="block text-xs font-semibold text-slate-600 mb-1">Link do Caderno no Gemini Notebook (opcional)</label>
+        <input id="subject-nb-url-input" type="url" placeholder="https://notebooklm.google.com/notebook/..."
+          class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold">
+        Salvar Matéria
+      </button>
+    </form>
+  </div>
+
+  <!-- =====================================================================
+       MODAL: ADICIONAR / EDITAR TÓPICO
+  ===================================================================== -->
+  <div id="topic-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-way-950/50 backdrop-blur-xs">
+    <form id="topic-form" class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-way-100 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="topic-modal-title" class="text-base font-bold text-way-950">Novo Tópico</h3>
+        <button type="button" id="btn-close-topic-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <input type="hidden" id="topic-subject-id" />
+      <input type="hidden" id="topic-edit-id" />
+      <div>
+        <label for="topic-name-input" class="block text-xs font-semibold text-slate-600 mb-1">Nome do Tópico</label>
+        <input id="topic-name-input" type="text" required placeholder="Ex: Princípios Fundamentais (Arts. 1º a 4º)"
+          class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white" />
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold">
+        Salvar Tópico
+      </button>
+    </form>
+  </div>
+
+  <!-- =====================================================================
+       GAVETA LATERAL: AMBIENTE SONORO (PLAYLIST LOCAL COM INDEXEDDB)
+  ===================================================================== -->
+  <div id="music-drawer-overlay" class="fixed inset-0 z-50 hidden bg-way-950/40 backdrop-blur-xs">
+    <div id="music-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl border-l border-way-100 flex flex-col">
+      <div class="p-5 border-b border-way-100 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-way-100 text-way-700 flex items-center justify-center">
+            <i data-lucide="music" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-way-950">Ambiente Sonoro</h3>
+            <p class="text-[11px] text-slate-500">Músicas salvas localmente no navegador (IndexedDB)</p>
+          </div>
+        </div>
+        <button id="btn-close-music-drawer" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5 flex-1 overflow-y-auto">
+        <!-- Modo de Reprodução -->
+        <div class="space-y-1.5">
+          <label for="music-playback-mode" class="block text-xs font-semibold text-slate-600">Modo de Reprodução</label>
+          <select id="music-playback-mode" class="way-input w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white">
+            <option value="background">Plano de fundo em toda a plataforma</option>
+            <option value="study-only">Tocar apenas durante sessões de estudo (cronômetro ativo)</option>
+            <option value="off">Áudio desligado</option>
+          </select>
+        </div>
+
+        <!-- Controles do Player -->
+        <div class="p-4 rounded-2xl bg-way-50 border border-way-100 space-y-3">
+          <div class="text-center">
+            <p id="player-current-track" class="text-sm font-bold text-way-950 truncate">Nenhuma música selecionada</p>
+            <p id="player-time-display" class="text-[11px] text-slate-500 mt-0.5">00:00 / 00:00</p>
+          </div>
+
+          <input id="player-seek-bar" type="range" min="0" max="100" value="0" class="w-full accent-way-600 cursor-pointer" />
+
+          <div class="flex items-center justify-center gap-4">
+            <button id="btn-player-prev" class="p-2 rounded-xl hover:bg-way-100 text-way-800" title="Anterior">
+              <i data-lucide="skip-back" class="w-5 h-5"></i>
+            </button>
+            <button id="btn-player-play" class="w-11 h-11 rounded-2xl bg-way-600 hover:bg-way-700 text-white flex items-center justify-center shadow-md shadow-way-600/20" title="Tocar / Pausar">
+              <i data-lucide="play" class="w-5 h-5"></i>
+            </button>
+            <button id="btn-player-next" class="p-2 rounded-xl hover:bg-way-100 text-way-800" title="Próxima">
+              <i data-lucide="skip-forward" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 pt-1">
+            <i data-lucide="volume-2" class="w-4 h-4 text-slate-500"></i>
+            <input id="player-volume" type="range" min="0" max="1" step="0.05" value="0.6" class="flex-1 accent-way-600 cursor-pointer" />
+          </div>
+        </div>
+
+        <!-- Adicionar Músicas Locais -->
+        <div>
+          <label for="music-file-input" class="w-full py-3 px-4 rounded-2xl border-2 border-dashed border-way-200 bg-way-50/40 hover:bg-way-50 flex items-center justify-center gap-2 text-xs font-semibold text-way-800 cursor-pointer transition-colors">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Adicionar músicas (.mp3, .wav, .ogg)</span>
+          </label>
+          <input id="music-file-input" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/*" multiple class="hidden" />
+        </div>
+
+        <!-- Lista da Playlist -->
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Sua Playlist</h4>
+          <div id="music-playlist-list" class="space-y-2">
+            <p class="text-xs text-slate-400 text-center py-6">Nenhuma música adicionada ainda.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Elemento de Áudio Nativo -->
+  <audio id="way-audio-element" preload="metadata"></audio>
+
+  <!-- Script Principal (ES Module) -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
