@@ -1,0 +1,3025 @@
+// ==========================================================================
+// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — ES MODULES)
+// ==========================================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  runTransaction
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ==========================================================================
+// COLE SEU FIREBASE CONFIG AQUI
+// ==========================================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyDL4wOzofQM2KTyQ6FxK48Han2KWY1cljE",
+  authDomain: "way-estudos.firebaseapp.com",
+  projectId: "way-estudos",
+  storageBucket: "way-estudos.firebasestorage.app",
+  messagingSenderId: "817802833930",
+  appId: "1:817802833930:web:07968ca736d2110c332ff3",
+  measurementId: "G-QSXH4THL1E"
+};
+
+
+// ==========================================================================
+// INICIALIZAÇÃO DO FIREBASE E PDF.JS
+// ==========================================================================
+const isFirebaseConfigured =
+  firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("SUA_");
+
+let app = null;
+let auth = null;
+let db = null;
+
+if (isFirebaseConfigured) {
+  app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+}
+
+if (window.pdfjsLib) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+// ==========================================================================
+// CONSTANTES E MODELOS PADRÃO
+// ==========================================================================
+const MAX_ACCOUNTS = 3;
+const DAILY_GOAL_MINUTES = 120; // 2 horas mínimas para contar na ofensiva
+
+const PEACE_QUOTES = [
+  "Respire fundo. Um passo firme hoje constrói o amanhã.",
+  "A constância tranquila vence a pressa ansiosa.",
+  "Cada bloco concluído é um tijolo sólido no seu caminho.",
+  "Estude em paz: o progresso diário importa mais que a perfeição.",
+  "Foco no próximo passo. Você está exatamente onde precisa estar."
+];
+
+const MODALITY_LABELS = {
+  concurso: "Concurso Público",
+  enem: "ENEM",
+  faculdade: "Faculdade"
+};
+
+const ENEM_DEFAULT_SUBJECTS = [
+  {
+    id: "enem_ling",
+    name: "Linguagens, Códigos e suas Tecnologias",
+    notebookUrl: "",
+    topics: [
+      { id: "t_ling_1", name: "Interpretação de Textos e Gêneros Textuais", studiedCount: 0, reverseStudy: null },
+      { id: "t_ling_2", name: "Funções da Linguagem e Figuras de Linguagem", studiedCount: 0, reverseStudy: null },
+      { id: "t_ling_3", name: "Literatura Brasileira (Escolas Literárias)", studiedCount: 0, reverseStudy: null },
+      { id: "t_ling_4", name: "Variação Linguística e Norma Culta", studiedCount: 0, reverseStudy: null }
+    ]
+  },
+  {
+    id: "enem_hum",
+    name: "Ciências Humanas e suas Tecnologias",
+    notebookUrl: "",
+    topics: [
+      { id: "t_hum_1", name: "História do Brasil (Colônia, Império e República)", studiedCount: 0, reverseStudy: null },
+      { id: "t_hum_2", name: "História Geral e Geopolítica Contemporânea", studiedCount: 0, reverseStudy: null },
+      { id: "t_hum_3", name: "Geografia Física, Agrária e Urbana", studiedCount: 0, reverseStudy: null },
+      { id: "t_hum_4", name: "Filosofia e Sociologia (Cidadania e Cultura)", studiedCount: 0, reverseStudy: null }
+    ]
+  },
+  {
+    id: "enem_nat",
+    name: "Ciências da Natureza e suas Tecnologias",
+    notebookUrl: "",
+    topics: [
+      { id: "t_nat_1", name: "Biologia: Ecologia, Genética e Fisiologia", studiedCount: 0, reverseStudy: null },
+      { id: "t_nat_2", name: "Química: Estequiometria, Orgânica e Físico-Química", studiedCount: 0, reverseStudy: null },
+      { id: "t_nat_3", name: "Física: Mecânica, Termologia e Eletricidade", studiedCount: 0, reverseStudy: null }
+    ]
+  },
+  {
+    id: "enem_mat",
+    name: "Matemática e suas Tecnologias",
+    notebookUrl: "",
+    topics: [
+      { id: "t_mat_1", name: "Razão, Proporção, Porcentagem e Regra de Três", studiedCount: 0, reverseStudy: null },
+      { id: "t_mat_2", name: "Funções (1º grau, 2º grau, Exponencial e Logarítmica)", studiedCount: 0, reverseStudy: null },
+      { id: "t_mat_3", name: "Geometria Plana e Espacial", studiedCount: 0, reverseStudy: null },
+      { id: "t_mat_4", name: "Estatística, Análise Combinatória e Probabilidade", studiedCount: 0, reverseStudy: null }
+    ]
+  },
+  {
+    id: "enem_red",
+    name: "Redação",
+    notebookUrl: "",
+    topics: [
+      { id: "t_red_1", name: "Estrutura Dissertativo-Argumentativa (5 Competências)", studiedCount: 0, reverseStudy: null },
+      { id: "t_red_2", name: "Repertório Sociocultural e Proposta de Intervenção", studiedCount: 0, reverseStudy: null }
+    ]
+  }
+];
+
+const ACHIEVEMENTS_CATALOG = [
+  {
+    id: "first_step",
+    title: "Primeiro Passo",
+    desc: "Concluiu seu primeiro bloco de estudos na Way.",
+    icon: "footprints",
+    check: (s) => (s.cycleState?.completedBlocks || 0) >= 1
+  },
+  {
+    id: "flame_lit",
+    title: "Chama Acesa",
+    desc: "Atingiu a meta mínima de 2 horas de estudo em um dia.",
+    icon: "flame",
+    check: (s) => calculateStreak(s.stats?.dailyMinutes || {}).maxStreak >= 1
+  },
+  {
+    id: "streak_3",
+    title: "Passos Constantes",
+    desc: "Manteve 3 dias seguidos cumprindo a meta de 2h.",
+    icon: "calendar-check",
+    check: (s) => calculateStreak(s.stats?.dailyMinutes || {}).maxStreak >= 3
+  },
+  {
+    id: "streak_7",
+    title: "Semana no Caminho",
+    desc: "Completou 7 dias consecutivos de ofensiva.",
+    icon: "sun",
+    check: (s) => calculateStreak(s.stats?.dailyMinutes || {}).maxStreak >= 7
+  },
+  {
+    id: "first_cycle",
+    title: "Ritmo 3:1",
+    desc: "Completou um ciclo inteiro de 3 blocos novos + 1 revisão.",
+    icon: "repeat",
+    check: (s) => (s.cycleState?.completedCycles || 0) >= 1
+  },
+  {
+    id: "reverse_master",
+    title: "Mente Preparada",
+    desc: "Gerou seu primeiro Estudo Reverso com IA (Resumo, Áudio e 10 Flashcards).",
+    icon: "sparkles",
+    check: (s) => (s.stats?.reverseStudiesCount || 0) >= 1
+  },
+  {
+    id: "questions_50",
+    title: "Prática Firme",
+    desc: "Registrou 50 ou mais questões resolvidas.",
+    icon: "target",
+    check: (s) => (s.stats?.totalQuestions || 0) >= 50
+  },
+  {
+    id: "questions_250",
+    title: "Precisão na Estrada",
+    desc: "Alcançou a marca de 250 questões registradas.",
+    icon: "crosshair",
+    check: (s) => (s.stats?.totalQuestions || 0) >= 250
+  },
+  {
+    id: "flash_survivor",
+    title: "Reflexo Rápido",
+    desc: "Completou sua primeira Revisão Relâmpago surpresa.",
+    icon: "zap",
+    check: (s) => (s.stats?.flashReviewsCount || 0) >= 1
+  },
+  {
+    id: "grateful_heart",
+    title: "Coração em Paz",
+    desc: "Registrou sua primeira meditação bíblica ou relato da jornada.",
+    icon: "heart-handshake",
+    check: (s) => (s.meditations?.length || 0) + (s.journal?.length || 0) >= 1
+  }
+];
+
+// ==========================================================================
+// ESTADO GLOBAL DA APLICAÇÃO
+// ==========================================================================
+const state = {
+  user: null,
+  userData: null,
+  currentView: "dashboard",
+
+  // Cronômetro contínuo
+  timer: {
+    running: false,
+    seconds: 0,
+    intervalId: null
+  },
+
+  // Flashcards ativos (aba Revisões)
+  flashcards: {
+    list: [],
+    index: 0,
+    flipped: false
+  },
+
+  // Revisão Relâmpago ativa
+  flashReview: {
+    currentItem: null,
+    flipped: false,
+    schedulerId: null
+  },
+
+  // Edital extraído temporariamente
+  extractedEdital: null,
+
+  // Espaço Espiritual (desbloqueado apenas na sessão atual)
+  spiritualUnlocked: false,
+
+  // Web Speech API (TTS)
+  tts: {
+    script: "",
+    utterance: null
+  },
+
+  // Player de Música Local (IndexedDB)
+  audio: {
+    db: null,
+    tracks: [], // { id, name, blob, url }
+    currentIndex: -1,
+    isPlaying: false,
+    mode: localStorage.getItem("way_music_mode") || "background"
+  }
+};
+
+// ==========================================================================
+// UTILITÁRIOS GERAIS
+// ==========================================================================
+const $ = (id) => document.getElementById(id);
+
+function generateId(prefix = "id") {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function getTodayKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getDateKeyOffset(daysOffset) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatTimer(totalSec) {
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
+function formatAudioTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return "00:00";
+  const m = String(Math.floor(sec / 60)).padStart(2, "0");
+  const s = String(Math.floor(sec % 60)).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function escapeHTML(str = "") {
+  return String(str)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+async function hashText(text) {
+  const data = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function refreshIcons() {
+  if (window.lucide) {
+    window.lucide.createIcons();
+  }
+}
+
+function showToast(message, type = "info", duration = 4000) {
+  const container = $("toast-container");
+  if (!container) return;
+
+  const toast = document.createElement("div");
+  toast.className = `toast-item toast-${type}`;
+  toast.innerHTML = `<span class="flex-1">${escapeHTML(message)}</span>`;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transform = "translateX(20px)";
+    toast.style.transition = "all 0.25s ease";
+    setTimeout(() => toast.remove(), 260);
+  }, duration);
+}
+
+function calculateStreak(dailyMinutes = {}) {
+  const todayKey = getTodayKey();
+  const yesterdayKey = getDateKeyOffset(-1);
+
+  // Calcula ofensiva atual (conta hoje se >= 120 min, senão começa de ontem)
+  let currentStreak = 0;
+  let offset = (dailyMinutes[todayKey] || 0) >= DAILY_GOAL_MINUTES ? 0 : -1;
+
+  if (offset === -1 && (dailyMinutes[yesterdayKey] || 0) < DAILY_GOAL_MINUTES) {
+    currentStreak = 0;
+  } else {
+    while ((dailyMinutes[getDateKeyOffset(offset)] || 0) >= DAILY_GOAL_MINUTES) {
+      currentStreak++;
+      offset--;
+    }
+  }
+
+  // Calcula maior ofensiva histórica
+  const qualifiedDates = Object.keys(dailyMinutes)
+    .filter((k) => (dailyMinutes[k] || 0) >= DAILY_GOAL_MINUTES)
+    .sort();
+
+  let maxStreak = 0;
+  let running = 0;
+  let prevTime = null;
+
+  for (const key of qualifiedDates) {
+    const [y, m, d] = key.split("-").map(Number);
+    const currTime = Date.UTC(y, m - 1, d);
+    if (prevTime !== null && currTime - prevTime === 86400000) {
+      running++;
+    } else {
+      running = 1;
+    }
+    if (running > maxStreak) maxStreak = running;
+    prevTime = currTime;
+  }
+
+  return {
+    currentStreak,
+    maxStreak: Math.max(maxStreak, currentStreak)
+  };
+}
+
+// ==========================================================================
+// PERSISTÊNCIA NO FIRESTORE (USERS/{UID})
+// ==========================================================================
+function createInitialUserData(name, email, modality) {
+  const subjects =
+    modality === "enem"
+      ? JSON.parse(JSON.stringify(ENEM_DEFAULT_SUBJECTS))
+      : [];
+
+  return {
+    profile: {
+      name,
+      email,
+      modality,
+      createdAt: new Date().toISOString()
+    },
+    settings: {
+      geminiApiKey: "",
+      driveFolderUrl: ""
+    },
+    stats: {
+      dailyMinutes: {},
+      totalMinutes: 0,
+      totalQuestions: 0,
+      totalCorrect: 0,
+      reverseStudiesCount: 0,
+      flashReviewsCount: 0
+    },
+    cycleState: {
+      step: 0, // 0, 1, 2 = Conteúdo Novo | 3 = Revisão
+      completedBlocks: 0,
+      completedCycles: 0
+    },
+    subjects,
+    reviewQueue: [], // [{ subjectId, topicId, addedAt }]
+    questionLogs: [], // [{ id, date, subjectId, subjectName, topicId, topicName, total, correct }]
+    achievements: [],
+    spiritualPasswordHash: "",
+    meditations: [],
+    journal: []
+  };
+}
+
+async function loadUserData(uid) {
+  const userRef = doc(db, "users", uid);
+  const snap = await getDoc(userRef);
+
+  if (snap.exists()) {
+    const data = snap.data();
+    // Garante compatibilidade com futuras atualizações da plataforma
+    return {
+      ...createInitialUserData(
+        data.profile?.name || "Estudante",
+        data.profile?.email || "",
+        data.profile?.modality || "concurso"
+      ),
+      ...data,
+      profile: { name: "Estudante", email: "", modality: "concurso", ...(data.profile || {}) },
+      settings: { geminiApiKey: "", driveFolderUrl: "", ...(data.settings || {}) },
+      stats: {
+        dailyMinutes: {},
+        totalMinutes: 0,
+        totalQuestions: 0,
+        totalCorrect: 0,
+        reverseStudiesCount: 0,
+        flashReviewsCount: 0,
+        ...(data.stats || {})
+      },
+      cycleState: { step: 0, completedBlocks: 0, completedCycles: 0, ...(data.cycleState || {}) },
+      subjects: Array.isArray(data.subjects) ? data.subjects : [],
+      reviewQueue: Array.isArray(data.reviewQueue) ? data.reviewQueue : [],
+      questionLogs: Array.isArray(data.questionLogs) ? data.questionLogs : [],
+      achievements: Array.isArray(data.achievements) ? data.achievements : [],
+      meditations: Array.isArray(data.meditations) ? data.meditations : [],
+      journal: Array.isArray(data.journal) ? data.journal : []
+    };
+  }
+
+  return null;
+}
+
+async function saveUserData(partialUpdate = null) {
+  if (!state.user || !state.userData || !db) return;
+  const userRef = doc(db, "users", state.user.uid);
+  try {
+    if (partialUpdate) {
+      await updateDoc(userRef, partialUpdate);
+    } else {
+      await setDoc(userRef, state.userData, { merge: true });
+    }
+  } catch (err) {
+    console.error("Erro ao salvar no Firestore:", err);
+    showToast("Não foi possível sincronizar na nuvem. Verifique sua conexão.", "error");
+  }
+}
+
+async function getRegisteredAccountsCount() {
+  if (!db) return 0;
+  try {
+    const metaRef = doc(db, "meta", "accounts");
+    const snap = await getDoc(metaRef);
+    if (!snap.exists()) return 0;
+    const data = snap.data();
+    if (Array.isArray(data.uids)) return data.uids.length;
+    return Number(data.count || 0);
+  } catch (err) {
+    console.warn("Não foi possível ler meta/accounts:", err);
+    return 0;
+  }
+}
+
+async function registerAccountSlot(uid) {
+  const metaRef = doc(db, "meta", "accounts");
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(metaRef);
+    const currentUids = snap.exists() && Array.isArray(snap.data().uids)
+      ? snap.data().uids
+      : [];
+
+    if (!currentUids.includes(uid)) {
+      if (currentUids.length >= MAX_ACCOUNTS) {
+        throw new Error("LIMIT_REACHED");
+      }
+      const nextUids = [...currentUids, uid];
+      tx.set(metaRef, { uids: nextUids, count: nextUids.length }, { merge: true });
+    }
+  });
+}
+
+// ==========================================================================
+// AUTENTICAÇÃO (LOGIN, CADASTRO COM LIMITE DE 3 CONTAS E MOSTRAR SENHA)
+// ==========================================================================
+async function updateSlotsIndicator() {
+  const el = $("slots-indicator");
+  if (!el) return;
+
+  if (!isFirebaseConfigured) {
+    el.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 text-amber-600"></i>
+      <span>Configure o <strong>firebaseConfig</strong> no topo do arquivo <code>app.js</code> para ativar login e nuvem.</span>`;
+    refreshIcons();
+    return;
+  }
+
+  const count = await getRegisteredAccountsCount();
+  const remaining = Math.max(0, MAX_ACCOUNTS - count);
+  if (remaining === 0) {
+    el.className = "text-xs bg-red-50 text-red-700 border border-red-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2";
+    el.innerHTML = `<i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>
+      <span>Limite atingido: todas as ${MAX_ACCOUNTS} contas permitidas já estão cadastradas.</span>`;
+  } else {
+    el.className = "text-xs bg-way-50 text-way-800 border border-way-200 rounded-xl px-3.5 py-2.5 flex items-center gap-2";
+    el.innerHTML = `<i data-lucide="users" class="w-4 h-4 shrink-0 text-way-600"></i>
+      <span><strong>${remaining}</strong> de ${MAX_ACCOUNTS} vagas disponíveis para novas contas.</span>`;
+  }
+  refreshIcons();
+}
+
+function showAuthError(msg) {
+  const el = $("auth-error-msg");
+  if (!el) return;
+  if (!msg) {
+    el.classList.add("hidden");
+    el.textContent = "";
+  } else {
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+}
+
+function setupAuthUI() {
+  const tabLogin = $("tab-login");
+  const tabRegister = $("tab-register");
+  const loginForm = $("login-form");
+  const registerForm = $("register-form");
+
+  tabLogin?.addEventListener("click", () => {
+    tabLogin.classList.add("active");
+    tabRegister.classList.remove("active");
+    loginForm.classList.remove("hidden");
+    registerForm.classList.add("hidden");
+    showAuthError("");
+  });
+
+  tabRegister?.addEventListener("click", () => {
+    tabRegister.classList.add("active");
+    tabLogin.classList.remove("active");
+    registerForm.classList.remove("hidden");
+    loginForm.classList.add("hidden");
+    showAuthError("");
+    updateSlotsIndicator();
+  });
+
+  // Botões "Mostrar / Ocultar senha" em toda a aplicação
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".toggle-password-btn");
+    if (!btn) return;
+    const input = $(btn.dataset.target);
+    if (!input) return;
+
+    const isPassword = input.type === "password";
+    input.type = isPassword ? "text" : "password";
+    btn.innerHTML = isPassword
+      ? `<i data-lucide="eye-off" class="w-4 h-4"></i>`
+      : `<i data-lucide="eye" class="w-4 h-4"></i>`;
+    refreshIcons();
+  });
+
+  // Submit Login
+  loginForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAuthError("");
+    if (!isFirebaseConfigured) {
+      showAuthError("Cole suas credenciais do Firebase no topo do arquivo app.js antes de entrar.");
+      return;
+    }
+
+    const email = $("login-email").value.trim();
+    const password = $("login-password").value;
+    const btn = $("btn-login-submit");
+    btn.disabled = true;
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+      showToast("Bem-vindo(a) de volta ao seu caminho!", "success");
+    } catch (err) {
+      showAuthError(mapFirebaseAuthError(err.code));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Submit Cadastro (verifica limite de 3 contas no Firestore)
+  registerForm?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAuthError("");
+    if (!isFirebaseConfigured) {
+      showAuthError("Cole suas credenciais do Firebase no topo do arquivo app.js antes de cadastrar.");
+      return;
+    }
+
+    const name = $("reg-name").value.trim();
+    const email = $("reg-email").value.trim();
+    const password = $("reg-password").value;
+    const modality = $("reg-modality").value;
+    const btn = $("btn-register-submit");
+    btn.disabled = true;
+
+    try {
+      const currentCount = await getRegisteredAccountsCount();
+      if (currentCount >= MAX_ACCOUNTS) {
+        showAuthError(`O limite máximo de ${MAX_ACCOUNTS} contas na plataforma Way já foi atingido.`);
+        return;
+      }
+
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      const initialData = createInitialUserData(name, email, modality);
+
+      await setDoc(doc(db, "users", cred.user.uid), initialData);
+      try {
+        await registerAccountSlot(cred.user.uid);
+      } catch (slotErr) {
+        console.warn("Aviso ao atualizar contagem de vagas:", slotErr);
+      }
+
+      state.userData = initialData;
+      showToast("Conta criada com sucesso! Que sua jornada seja abençoada e produtiva.", "success");
+    } catch (err) {
+      showAuthError(mapFirebaseAuthError(err.code));
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Logout
+  $("btn-logout")?.addEventListener("click", async () => {
+    if (state.timer.running) {
+      pauseTimer();
+    }
+    state.spiritualUnlocked = false;
+    stopFlashReviewScheduler();
+    await signOut(auth);
+    showToast("Você saiu da sua conta. Até logo!", "info");
+  });
+}
+
+function mapFirebaseAuthError(code) {
+  switch (code) {
+    case "auth/invalid-credential":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "E-mail ou senha incorretos.";
+    case "auth/email-already-in-use":
+      return "Este e-mail já está cadastrado na plataforma.";
+    case "auth/weak-password":
+      return "A senha precisa ter pelo menos 6 caracteres.";
+    case "auth/invalid-email":
+      return "Digite um endereço de e-mail válido.";
+    default:
+      return "Não foi possível autenticar. Verifique sua conexão e credenciais do Firebase.";
+  }
+}
+
+// ==========================================================================
+// NAVEGAÇÃO ENTRE VIEWS
+// ==========================================================================
+const VIEW_TITLES = {
+  dashboard: "Painel Principal",
+  study: "Estudo & Blocos 3:1",
+  subjects: "Matérias & Tópicos",
+  notebook: "Gemini Notebook & IA",
+  reviews: "Revisões & Flashcards",
+  achievements: "Conquistas da Jornada",
+  spiritual: "Espaço Espiritual & Diário",
+  settings: "Configurações"
+};
+
+function navigateTo(viewName) {
+  state.currentView = viewName;
+
+  document.querySelectorAll(".view-section").forEach((sec) => {
+    sec.classList.toggle("hidden", sec.id !== `view-${viewName}`);
+  });
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === viewName);
+  });
+
+  const titleEl = $("current-view-title");
+  if (titleEl) titleEl.textContent = VIEW_TITLES[viewName] || "Way";
+
+  // Fecha sidebar no mobile
+  closeMobileSidebar();
+
+  // Atualiza view específica
+  if (viewName === "dashboard") renderDashboard();
+  if (viewName === "study") renderStudyView();
+  if (viewName === "subjects") renderSubjectsView();
+  if (viewName === "notebook") renderNotebookView();
+  if (viewName === "reviews") renderReviewsView();
+  if (viewName === "achievements") renderAchievementsView();
+  if (viewName === "spiritual") renderSpiritualView();
+  if (viewName === "settings") renderSettingsView();
+
+  updateHeaderMiniTimer();
+  refreshIcons();
+}
+
+function closeMobileSidebar() {
+  $("sidebar")?.classList.add("-translate-x-full");
+  $("sidebar-overlay")?.classList.add("hidden");
+}
+
+function setupNavigation() {
+  document.querySelectorAll(".nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => navigateTo(btn.dataset.view));
+  });
+
+  $("mobile-menu-btn")?.addEventListener("click", () => {
+    $("sidebar")?.classList.remove("-translate-x-full");
+    $("sidebar-overlay")?.classList.remove("hidden");
+  });
+
+  $("btn-close-sidebar")?.addEventListener("click", closeMobileSidebar);
+  $("sidebar-overlay")?.addEventListener("click", closeMobileSidebar);
+
+  $("btn-dash-go-study")?.addEventListener("click", () => navigateTo("study"));
+  $("header-mini-timer")?.addEventListener("click", () => navigateTo("study"));
+}
+
+// ==========================================================================
+// CÁLCULO DE MÉTRICAS E DIAGNÓSTICO DE DIFICULDADE
+// ==========================================================================
+function getSubjectPerformanceList() {
+  const subjects = state.userData?.subjects || [];
+  const logs = state.userData?.questionLogs || [];
+
+  const map = new Map();
+  subjects.forEach((s) => {
+    map.set(s.id, {
+      subjectId: s.id,
+      subjectName: s.name,
+      total: 0,
+      correct: 0,
+      accuracy: null,
+      topics: {}
+    });
+  });
+
+  logs.forEach((log) => {
+    if (!map.has(log.subjectId)) {
+      map.set(log.subjectId, {
+        subjectId: log.subjectId,
+        subjectName: log.subjectName || "Matéria",
+        total: 0,
+        correct: 0,
+        accuracy: null,
+        topics: {}
+      });
+    }
+    const entry = map.get(log.subjectId);
+    entry.total += Number(log.total || 0);
+    entry.correct += Number(log.correct || 0);
+
+    if (log.topicId) {
+      if (!entry.topics[log.topicId]) {
+        entry.topics[log.topicId] = {
+          topicId: log.topicId,
+          topicName: log.topicName || "Tópico",
+          total: 0,
+          correct: 0
+        };
+      }
+      entry.topics[log.topicId].total += Number(log.total || 0);
+      entry.topics[log.topicId].correct += Number(log.correct || 0);
+    }
+  });
+
+  return Array.from(map.values())
+    .filter((item) => item.total > 0)
+    .map((item) => ({
+      ...item,
+      accuracy: Math.round((item.correct / item.total) * 100)
+    }))
+    .sort((a, b) => a.accuracy - b.accuracy); // Menor acerto primeiro (maior dificuldade)
+}
+
+function getAllFlashcards(filterSubjectId = "all") {
+  const subjects = state.userData?.subjects || [];
+  const list = [];
+
+  subjects.forEach((subj) => {
+    if (filterSubjectId !== "all" && subj.id !== filterSubjectId) return;
+    (subj.topics || []).forEach((topic) => {
+      const fcs = topic.reverseStudy?.flashcards || [];
+      fcs.forEach((fc) => {
+        list.push({
+          subjectId: subj.id,
+          subjectName: subj.name,
+          topicId: topic.id,
+          topicName: topic.name,
+          q: fc.q,
+          a: fc.a
+        });
+      });
+    });
+  });
+
+  return list;
+}
+
+// ==========================================================================
+// RENDERIZAÇÃO: SIDEBAR, HEADER E DASHBOARD
+// ==========================================================================
+function renderShellMeta() {
+  if (!state.userData) return;
+  const { profile, settings, stats } = state.userData;
+
+  const initials = (profile.name || "W")
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("");
+
+  $("sidebar-avatar").textContent = initials || "W";
+  $("sidebar-user-name").textContent = profile.name || "Estudante";
+  $("sidebar-user-modality").textContent = MODALITY_LABELS[profile.modality] || "Estudos";
+
+  const { currentStreak } = calculateStreak(stats.dailyMinutes || {});
+  $("sidebar-streak").textContent = currentStreak;
+
+  // Atalho do Google Drive no header
+  const driveHeader = $("header-drive-link");
+  if (settings.driveFolderUrl) {
+    driveHeader.href = settings.driveFolderUrl;
+    driveHeader.classList.remove("hidden");
+    driveHeader.classList.add("inline-flex");
+  } else {
+    driveHeader.classList.add("hidden");
+    driveHeader.classList.remove("inline-flex");
+  }
+
+  // Frase de paz do dia
+  const dayIndex = new Date().getDate() % PEACE_QUOTES.length;
+  $("daily-peace-quote").textContent = PEACE_QUOTES[dayIndex];
+}
+
+function renderDashboard() {
+  if (!state.userData) return;
+  renderShellMeta();
+
+  const { profile, settings, stats, cycleState, achievements } = state.userData;
+  const todayMinutes = Math.floor(stats.dailyMinutes?.[getTodayKey()] || 0);
+  const goalPct = Math.min(100, Math.round((todayMinutes / DAILY_GOAL_MINUTES) * 100));
+  const { currentStreak } = calculateStreak(stats.dailyMinutes || {});
+
+  $("dash-modality-banner").textContent = `Jornada Way · ${MODALITY_LABELS[profile.modality] || "Estudos"}`;
+  $("dash-greeting").textContent = `Paz e foco, ${profile.name.split(" ")[0]}!`;
+  $("dash-today-minutes").textContent = `${todayMinutes} / ${DAILY_GOAL_MINUTES} min`;
+  $("dash-daily-goal-bar").style.width = `${goalPct}%`;
+  $("dash-goal-status").textContent =
+    todayMinutes >= DAILY_GOAL_MINUTES
+      ? "Meta diária de 2h concluída! Sua ofensiva de hoje está garantida."
+      : `Faltam ${DAILY_GOAL_MINUTES - todayMinutes} min para garantir a ofensiva de hoje.`;
+
+  $("dash-streak-days").textContent = currentStreak;
+
+  // Ciclo 3:1 no dashboard
+  const step = cycleState.step || 0;
+  const dots = $("dash-cycle-indicator").querySelectorAll(".cycle-dot");
+  dots.forEach((dot, idx) => {
+    dot.classList.remove("done", "current");
+    if (idx < step) dot.classList.add("done");
+    else if (idx === step) dot.classList.add("current");
+  });
+
+  $("dash-cycle-caption").textContent =
+    step < 3
+      ? `Próximo: Bloco ${step + 1} (Conteúdo Novo)`
+      : "Próximo: Bloco 4 (Revisão Sequencial ou Direcionada)";
+
+  // Próximo passo
+  const nextStepBody = $("dash-next-step-body");
+  if (step < 3) {
+    nextStepBody.innerHTML = `
+      <p class="text-xs font-semibold text-way-700 uppercase">Bloco ${step + 1} de 3 · Conteúdo Novo</p>
+      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere resumo + áudio + 10 flashcards, leia o PDF e registre suas questões.</p>
+    `;
+  } else {
+    const nextQueue = state.userData.reviewQueue?.[0];
+    const perf = getSubjectPerformanceList();
+    const weakest = perf[0];
+    let suggestion = "Faça sua revisão por questões externas e flashcards.";
+    if (nextQueue) {
+      const s = state.userData.subjects.find((x) => x.id === nextQueue.subjectId);
+      const t = s?.topics?.find((x) => x.id === nextQueue.topicId);
+      if (s && t) {
+        suggestion = `Fila sequencial: <strong>${escapeHTML(s.name)} — ${escapeHTML(t.name)}</strong>.`;
+      }
+    } else if (weakest) {
+      suggestion = `Revisão direcionada sugerida: <strong>${escapeHTML(weakest.subjectName)}</strong> (${weakest.accuracy}% de acertos).`;
+    }
+
+    nextStepBody.innerHTML = `
+      <p class="text-xs font-semibold text-amber-700 uppercase">Bloco 4 · Hora da Revisão</p>
+      <p class="text-sm text-slate-700">${suggestion}</p>
+    `;
+  }
+
+  // Questões & Precisão
+  const totalQ = stats.totalQuestions || 0;
+  const totalC = stats.totalCorrect || 0;
+  $("dash-accuracy-rate").textContent = totalQ > 0 ? `${Math.round((totalC / totalQ) * 100)}%` : "--%";
+  $("dash-questions-summary").textContent = `${totalQ} questões registradas (${totalC} acertos)`;
+
+  // Conquistas
+  $("dash-achievements-count").textContent = `${achievements.length} / ${ACHIEVEMENTS_CATALOG.length}`;
+
+  // Integrações status
+  const driveStatus = $("dash-drive-status");
+  if (settings.driveFolderUrl) {
+    driveStatus.innerHTML = `<a href="${escapeHTML(settings.driveFolderUrl)}" target="_blank" rel="noopener noreferrer" class="text-way-700 font-semibold hover:underline">Conectada ↗</a>`;
+  } else {
+    driveStatus.textContent = "Não configurada";
+  }
+
+  const aiStatus = $("dash-ai-status");
+  aiStatus.innerHTML = settings.geminiApiKey
+    ? `<span class="text-way-700 font-semibold">Chave ativa</span>`
+    : `<span class="text-amber-600 font-semibold">Pendente</span>`;
+
+  // Diagnóstico de Desempenho por Matéria
+  const diagContainer = $("dash-diagnostics-list");
+  const perfList = getSubjectPerformanceList();
+
+  if (perfList.length === 0) {
+    diagContainer.innerHTML = `
+      <div class="text-center py-10 text-slate-400 text-sm">
+        Registre questões resolvidas na aba <strong>Estudo & Blocos 3:1</strong> para ver seu diagnóstico de dificuldade.
+      </div>`;
+  } else {
+    diagContainer.innerHTML = perfList
+      .map((item) => {
+        const isWeak = item.accuracy < 60;
+        const isMedium = item.accuracy >= 60 && item.accuracy < 80;
+        const barColor = isWeak
+          ? "bg-red-500"
+          : isMedium
+          ? "bg-amber-500"
+          : "bg-way-600";
+        const badge = isWeak
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Prioridade de Revisão</span>`
+          : isMedium
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Em Evolução</span>`
+          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-way-100 text-way-800">Dominando</span>`;
+
+        return `
+          <div class="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-100 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="text-sm font-bold text-way-950 truncate">${escapeHTML(item.subjectName)}</span>
+                ${badge}
+              </div>
+              <span class="text-sm font-extrabold text-way-950 shrink-0">${item.accuracy}%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden">
+              <div class="h-full ${barColor} rounded-full transition-all" style="width: ${item.accuracy}%"></div>
+            </div>
+            <p class="text-[11px] text-slate-500">${item.correct} acertos de ${item.total} questões (${item.total - item.correct} erros)</p>
+          </div>
+        `;
+      })
+      .join("");
+  }
+}
+
+// ==========================================================================
+// VIEW 2: ESTUDO & BLOCOS 3:1 (CRONÔMETRO + ESTUDO REVERSO + QUESTÕES)
+// ==========================================================================
+function populateSubjectSelect(selectId, includeEmpty = true) {
+  const select = $(selectId);
+  if (!select) return;
+  const prev = select.value;
+  const subjects = state.userData?.subjects || [];
+
+  select.innerHTML = includeEmpty
+    ? `<option value="">Selecione uma matéria...</option>`
+    : `<option value="all">Todas as matérias</option>`;
+
+  subjects.forEach((s) => {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = s.name;
+    select.appendChild(opt);
+  });
+
+  if (prev && Array.from(select.options).some((o) => o.value === prev)) {
+    select.value = prev;
+  }
+}
+
+function populateTopicSelect(subjectSelectId, topicSelectId, emptyLabel = "Selecione um tópico...") {
+  const sId = $(subjectSelectId)?.value;
+  const topicSelect = $(topicSelectId);
+  if (!topicSelect) return;
+
+  const prev = topicSelect.value;
+  topicSelect.innerHTML = `<option value="">${emptyLabel}</option>`;
+
+  const subject = (state.userData?.subjects || []).find((s) => s.id === sId);
+  if (!subject) return;
+
+  (subject.topics || []).forEach((t) => {
+    const opt = document.createElement("option");
+    opt.value = t.id;
+    opt.textContent = t.name;
+    topicSelect.appendChild(opt);
+  });
+
+  if (prev && Array.from(topicSelect.options).some((o) => o.value === prev)) {
+    topicSelect.value = prev;
+  }
+}
+
+function renderStudyView() {
+  if (!state.userData) return;
+
+  // Pills do ciclo 3:1
+  const step = state.userData.cycleState?.step || 0;
+  const pills = $("study-cycle-steps").querySelectorAll(".cycle-pill");
+  pills.forEach((pill, idx) => {
+    pill.classList.remove("active", "completed");
+    if (idx < step) pill.classList.add("completed");
+    else if (idx === step) pill.classList.add("active");
+  });
+
+  updateStudyModeBadge();
+  populateSubjectSelect("study-subject-select", true);
+  populateTopicSelect("study-subject-select", "study-topic-select");
+  renderStudyPrepPreview();
+
+  // Botão Drive
+  const driveBtn = $("study-drive-btn");
+  if (state.userData.settings?.driveFolderUrl) {
+    driveBtn.href = state.userData.settings.driveFolderUrl;
+    driveBtn.classList.remove("hidden");
+    driveBtn.classList.add("inline-flex");
+  } else {
+    driveBtn.classList.add("hidden");
+    driveBtn.classList.remove("inline-flex");
+  }
+}
+
+function updateStudyModeBadge() {
+  const override = $("study-mode-override")?.value || "auto";
+  const step = state.userData?.cycleState?.step || 0;
+  const badge = $("study-block-type-badge");
+  if (!badge) return;
+
+  if (override === "new" || (override === "auto" && step < 3)) {
+    badge.textContent = `Bloco ${Math.min(step + 1, 3)} de 3 · Conteúdo Novo`;
+  } else if (override === "review-weak") {
+    badge.textContent = "Bloco de Revisão Direcionada (Dificuldade)";
+  } else {
+    badge.textContent = "Bloco 4 · Revisão Sequencial (Fila 3:1)";
+  }
+}
+
+function renderStudyPrepPreview() {
+  const sId = $("study-subject-select")?.value;
+  const tId = $("study-topic-select")?.value;
+  const preview = $("study-prep-preview");
+  const nbBtn = $("study-notebook-btn");
+
+  const subject = (state.userData?.subjects || []).find((s) => s.id === sId);
+  if (subject?.notebookUrl) {
+    nbBtn.href = subject.notebookUrl;
+    nbBtn.classList.remove("hidden");
+    nbBtn.classList.add("inline-flex");
+  } else {
+    nbBtn.classList.add("hidden");
+    nbBtn.classList.remove("inline-flex");
+  }
+
+  const topic = subject?.topics?.find((t) => t.id === tId);
+  if (!topic) {
+    preview.innerHTML =
+      "Selecione uma matéria e tópico ao lado para carregar o resumo curto, o áudio e os 10 flashcards salvos.";
+    return;
+  }
+
+  if (!topic.reverseStudy) {
+    preview.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <span>Ainda não há Estudo Reverso salvo para <strong>${escapeHTML(topic.name)}</strong>.</span>
+      </div>`;
+    return;
+  }
+
+  const rs = topic.reverseStudy;
+  preview.innerHTML = `
+    <div class="space-y-2.5">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <span class="font-bold text-way-900">Estudo Reverso pronto · ${rs.flashcards?.length || 0} flashcards</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btn-quick-play-tts" class="px-2.5 py-1 rounded-lg bg-way-600 text-white text-[11px] font-semibold hover:bg-way-700">
+            Ouvir Resumo em Áudio
+          </button>
+          <button type="button" id="btn-quick-open-fc" class="px-2.5 py-1 rounded-lg bg-white border border-way-200 text-way-800 text-[11px] font-semibold hover:bg-way-100">
+            Abrir Flashcards
+          </button>
+        </div>
+      </div>
+      <div class="text-slate-700 max-h-36 overflow-y-auto whitespace-pre-line leading-relaxed bg-white p-3 rounded-xl border border-way-100">
+        ${escapeHTML(rs.summary || "")}
+      </div>
+    </div>
+  `;
+
+  $("btn-quick-play-tts")?.addEventListener("click", () => {
+    speakText(rs.audioScript || rs.summary || "", Number($("tts-rate")?.value || 1));
+  });
+
+  $("btn-quick-open-fc")?.addEventListener("click", () => {
+    navigateTo("reviews");
+    $("flashcard-filter-subject").value = sId;
+    loadFlashcardsDeck(sId);
+  });
+}
+
+// --- Cronômetro Contínuo ---
+function startTimer() {
+  if (state.timer.running) return;
+  state.timer.running = true;
+
+  const btn = $("btn-timer-toggle");
+  btn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>Pausar</span>`;
+  refreshIcons();
+
+  state.timer.intervalId = setInterval(() => {
+    state.timer.seconds++;
+    const formatted = formatTimer(state.timer.seconds);
+    $("timer-display").textContent = formatted;
+    $("header-mini-timer-text").textContent = formatted;
+  }, 1000);
+
+  updateHeaderMiniTimer();
+  syncAudioWithStudyState();
+}
+
+function pauseTimer() {
+  if (!state.timer.running) return;
+  state.timer.running = false;
+  clearInterval(state.timer.intervalId);
+  state.timer.intervalId = null;
+
+  const btn = $("btn-timer-toggle");
+  btn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Continuar</span>`;
+  refreshIcons();
+
+  updateHeaderMiniTimer();
+  syncAudioWithStudyState();
+}
+
+function resetTimer() {
+  pauseTimer();
+  state.timer.seconds = 0;
+  $("timer-display").textContent = "00:00:00";
+  $("header-mini-timer-text").textContent = "00:00:00";
+  $("btn-timer-toggle").innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Iniciar</span>`;
+  updateHeaderMiniTimer();
+  refreshIcons();
+}
+
+function updateHeaderMiniTimer() {
+  const mini = $("header-mini-timer");
+  if (!mini) return;
+  if (state.timer.running && state.currentView !== "study") {
+    mini.classList.remove("hidden");
+    mini.classList.add("inline-flex");
+  } else {
+    mini.classList.add("hidden");
+    mini.classList.remove("inline-flex");
+  }
+}
+
+async function finishStudyBlock() {
+  const elapsedMin = Math.max(1, Math.round(state.timer.seconds / 60));
+  if (state.timer.seconds < 10) {
+    showToast("Inicie o cronômetro antes de concluir o bloco de estudo.", "warning");
+    return;
+  }
+
+  pauseTimer();
+
+  const sId = $("study-subject-select").value;
+  const tId = $("study-topic-select").value;
+  const override = $("study-mode-override").value;
+  const step = state.userData.cycleState.step || 0;
+  const isReview =
+    override === "review-queue" ||
+    override === "review-weak" ||
+    (override === "auto" && step === 3);
+
+  // Atualiza tempo diário e total
+  const todayKey = getTodayKey();
+  if (!state.userData.stats.dailyMinutes) state.userData.stats.dailyMinutes = {};
+  const prevToday = state.userData.stats.dailyMinutes[todayKey] || 0;
+  state.userData.stats.dailyMinutes[todayKey] = prevToday + elapsedMin;
+  state.userData.stats.totalMinutes = (state.userData.stats.totalMinutes || 0) + elapsedMin;
+
+  // Atualiza fila de revisão e tópico estudado
+  if (sId && tId) {
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    const topic = subj?.topics?.find((t) => t.id === tId);
+    if (topic) {
+      topic.studiedCount = (topic.studiedCount || 0) + 1;
+      topic.lastStudiedAt = new Date().toISOString();
+    }
+
+    if (!isReview) {
+      // Adiciona à fila sequencial se ainda não estiver nela
+      const exists = state.userData.reviewQueue.some(
+        (q) => q.subjectId === sId && q.topicId === tId
+      );
+      if (!exists) {
+        state.userData.reviewQueue.push({
+          subjectId: sId,
+          topicId: tId,
+          addedAt: new Date().toISOString()
+        });
+      }
+    } else if (override !== "review-weak" && state.userData.reviewQueue.length > 0) {
+      // Move o 1º item revisado para o fim da fila sequencial
+      const first = state.userData.reviewQueue.shift();
+      state.userData.reviewQueue.push({ ...first, reviewedAt: new Date().toISOString() });
+    }
+  }
+
+  // Avança o ciclo 3:1
+  state.userData.cycleState.completedBlocks = (state.userData.cycleState.completedBlocks || 0) + 1;
+  if (step === 3) {
+    state.userData.cycleState.step = 0;
+    state.userData.cycleState.completedCycles = (state.userData.cycleState.completedCycles || 0) + 1;
+  } else {
+    state.userData.cycleState.step = step + 1;
+  }
+
+  $("study-step2-check").checked = false;
+  resetTimer();
+
+  await checkAndUnlockAchievements();
+  await saveUserData();
+  renderStudyView();
+  renderShellMeta();
+
+  const newToday = state.userData.stats.dailyMinutes[todayKey];
+  if (prevToday < DAILY_GOAL_MINUTES && newToday >= DAILY_GOAL_MINUTES) {
+    showToast(`Bloco concluído (+${elapsedMin} min)! Meta diária de 2h batida — ofensiva garantida!`, "success", 5500);
+  } else {
+    showToast(`Bloco registrado com sucesso (+${elapsedMin} min)!`, "success");
+  }
+}
+
+function setupStudyEvents() {
+  $("btn-timer-toggle")?.addEventListener("click", () => {
+    state.timer.running ? pauseTimer() : startTimer();
+  });
+
+  $("btn-timer-finish")?.addEventListener("click", finishStudyBlock);
+  $("btn-timer-reset")?.addEventListener("click", resetTimer);
+
+  $("study-subject-select")?.addEventListener("change", () => {
+    populateTopicSelect("study-subject-select", "study-topic-select");
+    renderStudyPrepPreview();
+  });
+
+  $("study-topic-select")?.addEventListener("change", renderStudyPrepPreview);
+  $("study-mode-override")?.addEventListener("change", updateStudyModeBadge);
+
+  $("btn-go-reverse-prep")?.addEventListener("click", () => {
+    const sId = $("study-subject-select").value;
+    const tId = $("study-topic-select").value;
+    navigateTo("notebook");
+    if (sId) {
+      $("rev-subject-select").value = sId;
+      populateTopicSelect("rev-subject-select", "rev-topic-select");
+      if (tId) $("rev-topic-select").value = tId;
+      loadSavedReverseStudy();
+    }
+  });
+
+  // Registro de Questões Externas
+  $("question-log-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const sId = $("study-subject-select").value;
+    const tId = $("study-topic-select").value;
+    const total = parseInt($("log-q-total").value, 10);
+    const correct = parseInt($("log-q-correct").value, 10);
+
+    if (!sId) {
+      showToast("Selecione a matéria antes de registrar as questões.", "warning");
+      return;
+    }
+    if (isNaN(total) || total <= 0 || isNaN(correct) || correct < 0 || correct > total) {
+      showToast("O número de acertos deve estar entre 0 e o total de questões.", "error");
+      return;
+    }
+
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    const topic = subj?.topics?.find((t) => t.id === tId);
+
+    state.userData.stats.totalQuestions = (state.userData.stats.totalQuestions || 0) + total;
+    state.userData.stats.totalCorrect = (state.userData.stats.totalCorrect || 0) + correct;
+
+    state.userData.questionLogs.unshift({
+      id: generateId("qlog"),
+      date: new Date().toISOString(),
+      subjectId: sId,
+      subjectName: subj?.name || "Matéria",
+      topicId: tId || "",
+      topicName: topic?.name || "Geral",
+      total,
+      correct
+    });
+
+    // Mantém histórico enxuto e seguro no documento
+    if (state.userData.questionLogs.length > 300) {
+      state.userData.questionLogs = state.userData.questionLogs.slice(0, 300);
+    }
+
+    const pct = Math.round((correct / total) * 100);
+    $("log-q-total").value = "";
+    $("log-q-correct").value = "";
+
+    await checkAndUnlockAchievements();
+    await saveUserData();
+    showToast(`Registrado: ${correct}/${total} acertos (${pct}%) em ${subj?.name}.`, "success");
+  });
+}
+
+// ==========================================================================
+// VIEW 3: MATÉRIAS & TÓPICOS (+ EXTRAÇÃO DE EDITAL VIA PDF.JS & GEMINI API)
+// ==========================================================================
+function renderSubjectsView() {
+  if (!state.userData) return;
+  const modality = state.userData.profile.modality;
+  $("subjects-modality-badge").textContent = MODALITY_LABELS[modality] || "Estudos";
+
+  const grid = $("subjects-grid");
+  const subjects = state.userData.subjects || [];
+
+  if (subjects.length === 0) {
+    grid.innerHTML = `
+      <div class="md:col-span-2 way-card p-10 text-center space-y-3">
+        <div class="w-12 h-12 rounded-2xl bg-way-100 text-way-700 flex items-center justify-center mx-auto">
+          <i data-lucide="book-open" class="w-6 h-6"></i>
+        </div>
+        <h4 class="text-base font-bold text-way-950">Nenhuma matéria cadastrada ainda</h4>
+        <p class="text-xs text-slate-500 max-w-md mx-auto">
+          Cadastre manualmente clicando em <strong>Nova Matéria</strong> ou use <strong>Extrair Edital com IA</strong> para montar seu plano automaticamente.
+        </p>
+      </div>`;
+    refreshIcons();
+    return;
+  }
+
+  grid.innerHTML = subjects
+    .map((subj) => {
+      const topics = subj.topics || [];
+      const topicsHtml =
+        topics.length === 0
+          ? `<p class="text-xs text-slate-400 italic py-2">Nenhum tópico cadastrado nesta matéria.</p>`
+          : topics
+              .map((t) => {
+                const hasReverse = Boolean(t.reverseStudy);
+                return `
+                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-way-50/70 border border-way-100 group">
+                    <div class="min-w-0 flex items-center gap-2">
+                      <span class="w-2 h-2 rounded-full ${hasReverse ? "bg-way-600" : "bg-slate-300"} shrink-0" title="${hasReverse ? "Estudo Reverso salvo" : "Sem Estudo Reverso"}"></span>
+                      <span class="text-xs font-medium text-slate-700 truncate">${escapeHTML(t.name)}</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button data-action="send-topic-nb" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-way-700 hover:bg-way-200/70" title="Abrir / Enviar tópico para o Gemini Notebook">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button data-action="edit-topic" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-white hover:text-way-800" title="Renomear tópico">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button data-action="delete-topic" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" title="Excluir tópico">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              })
+              .join("");
+
+      const nbLinkHtml = subj.notebookUrl
+        ? `<a href="${escapeHTML(subj.notebookUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-way-700 hover:underline">
+             <i data-lucide="external-link" class="w-3 h-3"></i>
+             <span>Abrir Caderno</span>
+           </a>`
+        : `<span class="text-[11px] text-slate-400">Sem caderno vinculado</span>`;
+
+      return `
+        <div class="way-card p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h4 class="text-base font-bold text-way-950 truncate">${escapeHTML(subj.name)}</h4>
+                <div class="mt-0.5">${nbLinkHtml}</div>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button data-action="edit-subject" data-sid="${subj.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-way-50 hover:text-way-800" title="Editar matéria">
+                  <i data-lucide="pencil" class="w-4 h-4"></i>
+                </button>
+                <button data-action="delete-subject" data-sid="${subj.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" title="Excluir matéria">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              ${topicsHtml}
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-way-100 flex items-center justify-between gap-2">
+            <button data-action="add-topic" data-sid="${subj.id}" class="px-3 py-1.5 rounded-xl bg-way-50 hover:bg-way-100 text-way-800 text-xs font-semibold flex items-center gap-1">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Adicionar Tópico</span>
+            </button>
+            <button data-action="send-subject-nb" data-sid="${subj.id}" class="px-3 py-1.5 rounded-xl bg-white hover:bg-way-50 border border-way-200 text-way-800 text-xs font-semibold flex items-center gap-1">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>Gemini Notebook</span>
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  refreshIcons();
+}
+
+function openSubjectModal(subject = null) {
+  $("subject-edit-id").value = subject ? subject.id : "";
+  $("subject-modal-title").textContent = subject ? "Editar Matéria" : "Nova Matéria";
+  $("subject-name-input").value = subject ? subject.name : "";
+  $("subject-nb-url-input").value = subject ? subject.notebookUrl || "" : "";
+  $("subject-modal").classList.remove("hidden");
+  $("subject-modal").classList.add("flex");
+}
+
+function closeSubjectModal() {
+  $("subject-modal").classList.add("hidden");
+  $("subject-modal").classList.remove("flex");
+}
+
+function openTopicModal(subjectId, topic = null) {
+  $("topic-subject-id").value = subjectId;
+  $("topic-edit-id").value = topic ? topic.id : "";
+  $("topic-modal-title").textContent = topic ? "Editar Tópico" : "Novo Tópico";
+  $("topic-name-input").value = topic ? topic.name : "";
+  $("topic-modal").classList.remove("hidden");
+  $("topic-modal").classList.add("flex");
+}
+
+function closeTopicModal() {
+  $("topic-modal").classList.add("hidden");
+  $("topic-modal").classList.remove("flex");
+}
+
+function setupSubjectsEvents() {
+  $("btn-add-subject")?.addEventListener("click", () => openSubjectModal());
+  $("btn-close-subject-modal")?.addEventListener("click", closeSubjectModal);
+  $("btn-close-topic-modal")?.addEventListener("click", closeTopicModal);
+
+  $("subject-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const editId = $("subject-edit-id").value;
+    const name = $("subject-name-input").value.trim();
+    const notebookUrl = $("subject-nb-url-input").value.trim();
+    if (!name) return;
+
+    if (editId) {
+      const subj = state.userData.subjects.find((s) => s.id === editId);
+      if (subj) {
+        subj.name = name;
+        subj.notebookUrl = notebookUrl;
+      }
+    } else {
+      state.userData.subjects.push({
+        id: generateId("subj"),
+        name,
+        notebookUrl,
+        topics: []
+      });
+    }
+
+    closeSubjectModal();
+    await saveUserData();
+    renderSubjectsView();
+    showToast(editId ? "Matéria atualizada!" : "Matéria adicionada!", "success");
+  });
+
+  $("topic-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const sId = $("topic-subject-id").value;
+    const editId = $("topic-edit-id").value;
+    const name = $("topic-name-input").value.trim();
+    if (!name) return;
+
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    if (!subj) return;
+
+    if (editId) {
+      const topic = subj.topics.find((t) => t.id === editId);
+      if (topic) topic.name = name;
+    } else {
+      subj.topics.push({
+        id: generateId("topic"),
+        name,
+        studiedCount: 0,
+        reverseStudy: null
+      });
+    }
+
+    closeTopicModal();
+    await saveUserData();
+    renderSubjectsView();
+    showToast(editId ? "Tópico atualizado!" : "Tópico adicionado!", "success");
+  });
+
+  // Delegação de cliques nos cards de matérias
+  $("subjects-grid")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-action]");
+    if (!btn) return;
+
+    const action = btn.dataset.action;
+    const sId = btn.dataset.sid;
+    const tId = btn.dataset.tid;
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    if (!subj) return;
+
+    if (action === "edit-subject") {
+      openSubjectModal(subj);
+    } else if (action === "delete-subject") {
+      if (!confirm(`Excluir a matéria "${subj.name}" e todos os seus tópicos?`)) return;
+      state.userData.subjects = state.userData.subjects.filter((s) => s.id !== sId);
+      state.userData.reviewQueue = state.userData.reviewQueue.filter((q) => q.subjectId !== sId);
+      await saveUserData();
+      renderSubjectsView();
+      showToast("Matéria removida.", "info");
+    } else if (action === "add-topic") {
+      openTopicModal(sId);
+    } else if (action === "edit-topic") {
+      const topic = subj.topics.find((t) => t.id === tId);
+      if (topic) openTopicModal(sId, topic);
+    } else if (action === "delete-topic") {
+      subj.topics = subj.topics.filter((t) => t.id !== tId);
+      state.userData.reviewQueue = state.userData.reviewQueue.filter((q) => q.topicId !== tId);
+      await saveUserData();
+      renderSubjectsView();
+      showToast("Tópico removido.", "info");
+    } else if (action === "send-subject-nb") {
+      sendToGeminiNotebook(subj, null);
+    } else if (action === "send-topic-nb") {
+      const topic = subj.topics.find((t) => t.id === tId);
+      sendToGeminiNotebook(subj, topic || null);
+    }
+  });
+
+  // Modal de Extração de Edital com IA
+  $("btn-open-edital-modal")?.addEventListener("click", () => {
+    $("edital-preview-box").classList.add("hidden");
+    $("btn-confirm-edital-import").classList.add("hidden");
+    state.extractedEdital = null;
+    $("edital-modal").classList.remove("hidden");
+    $("edital-modal").classList.add("flex");
+  });
+
+  $("btn-close-edital-modal")?.addEventListener("click", () => {
+    $("edital-modal").classList.add("hidden");
+    $("edital-modal").classList.remove("flex");
+  });
+
+  $("edital-pdf-input")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $("edital-pdf-status").textContent = `Lendo "${file.name}"...`;
+    try {
+      const text = await extractTextFromPDF(file);
+      $("edital-text-input").value = text;
+      $("edital-pdf-status").textContent = `PDF lido: ${file.name} (${text.length} caracteres)`;
+      showToast("Texto do edital extraído do PDF!", "success");
+    } catch (err) {
+      console.error(err);
+      $("edital-pdf-status").textContent = "Erro ao ler PDF.";
+      showToast("Não foi possível ler este PDF. Tente colar o texto manualmente.", "error");
+    }
+  });
+
+  $("btn-extract-edital")?.addEventListener("click", async () => {
+    const apiKey = state.userData?.settings?.geminiApiKey?.trim();
+    if (!apiKey) {
+      showToast("Salve sua Gemini API Key na aba Configurações primeiro.", "warning");
+      return;
+    }
+
+    const rawText = $("edital-text-input").value.trim();
+    const filterSubjects = $("edital-filter-subjects").value.trim();
+    if (!rawText) {
+      showToast("Envie o PDF do edital ou cole o conteúdo programático.", "warning");
+      return;
+    }
+
+    const btn = $("btn-extract-edital");
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Analisando edital...</span>`;
+    refreshIcons();
+
+    try {
+      const filterInstruction = filterSubjects
+        ? `FILTRE E EXTRAIA APENAS as seguintes matérias: ${filterSubjects}. Ignore outras disciplinas.`
+        : "Extraia todas as matérias e seus respectivos tópicos principais.";
+
+      const prompt = `Você é um especialista em organização de editais de concursos públicos no Brasil.
+Analise o conteúdo programático abaixo. ${filterInstruction}
+
+Retorne APENAS um JSON válido (sem markdown, sem comentários) exatamente neste formato:
+{
+  "subjects": [
+    {
+      "name": "Nome da Matéria",
+      "topics": ["Tópico 1", "Tópico 2"]
+    }
+  ]
+}
+
+CONTEÚDO DO EDITAL:
+${rawText.slice(0, 28000)}`;
+
+      const parsed = await callGeminiJSON(prompt, apiKey);
+      if (!parsed || !Array.isArray(parsed.subjects) || parsed.subjects.length === 0) {
+        throw new Error("Nenhuma matéria identificada.");
+      }
+
+      state.extractedEdital = parsed.subjects;
+      $("edital-preview-list").innerHTML = parsed.subjects
+        .map(
+          (s) => `
+          <div class="p-2.5 rounded-xl bg-white border border-way-100">
+            <p class="font-bold text-way-950">${escapeHTML(s.name)} (${s.topics?.length || 0} tópicos)</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${(s.topics || []).map(escapeHTML).join(" · ")}</p>
+          </div>`
+        )
+        .join("");
+
+      $("edital-preview-box").classList.remove("hidden");
+      $("btn-confirm-edital-import").classList.remove("hidden");
+      showToast(`${parsed.subjects.length} matérias extraídas com sucesso!`, "success");
+    } catch (err) {
+      console.error(err);
+      showToast("Erro ao processar edital com a Gemini API. Verifique sua chave e tente novamente.", "error");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i><span>Analisar com IA</span>`;
+      refreshIcons();
+    }
+  });
+
+  $("btn-confirm-edital-import")?.addEventListener("click", async () => {
+    if (!Array.isArray(state.extractedEdital)) return;
+
+    state.extractedEdital.forEach((item) => {
+      state.userData.subjects.push({
+        id: generateId("subj"),
+        name: item.name,
+        notebookUrl: "",
+        topics: (item.topics || []).map((tName) => ({
+          id: generateId("topic"),
+          name: String(tName),
+          studiedCount: 0,
+          reverseStudy: null
+        }))
+      });
+    });
+
+    await saveUserData();
+    $("edital-modal").classList.add("hidden");
+    $("edital-modal").classList.remove("flex");
+    renderSubjectsView();
+    showToast("Edital importado para suas matérias!", "success");
+  });
+}
+
+// ==========================================================================
+// VIEW 4: GEMINI NOTEBOOK (FLUXO 1 & FLUXO 2 — ESTUDO REVERSO + PDF.JS + TTS)
+// ==========================================================================
+async function extractTextFromPDF(file) {
+  if (!window.pdfjsLib) {
+    throw new Error("Biblioteca PDF.js não carregada.");
+  }
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let fullText = "";
+
+  const maxPages = Math.min(pdf.numPages, 60);
+  for (let i = 1; i <= maxPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const pageText = content.items.map((item) => item.str).join(" ");
+    fullText += pageText + "\n\n";
+  }
+  return fullText.trim();
+}
+
+async function callGeminiAPI(prompt, apiKey) {
+  const models = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
+  let lastError = null;
+
+  for (const model of models) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.4,
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        lastError = new Error(errData?.error?.message || `HTTP ${response.status}`);
+        if (response.status === 404) continue; // tenta próximo modelo
+        throw lastError;
+      }
+
+      const data = await response.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error("Resposta vazia da Gemini API.");
+      return text;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError || new Error("Falha ao chamar Gemini API.");
+}
+
+async function callGeminiJSON(prompt, apiKey) {
+  const raw = await callGeminiAPI(prompt, apiKey);
+  const cleaned = raw
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+async function sendToGeminiNotebook(subject, topic = null) {
+  const topicText = topic ? `Tópico específico: ${topic.name}` : "Todos os tópicos da matéria";
+  const modalityLabel = MODALITY_LABELS[state.userData?.profile?.modality] || "Estudos";
+
+  const structuredPrompt = `Roteiro de Estudo — Plataforma Way (${modalityLabel})
+Matéria: ${subject.name}
+${topicText}
+
+Por favor, com base nas fontes anexadas neste caderno do Gemini Notebook:
+1. Gere um Resumo Curto estruturado com os conceitos mais cobrados.
+2. Prepare um Resumo em Áudio (Podcast) claro e direto para revisão auditiva.
+3. Crie 10 Flashcards (Pergunta e Resposta objetiva) focados em pegadinhas e pontos-chave.
+4. Sugira pontos principais para um Resumo em Vídeo de revisão rápida.`;
+
+  try {
+    await navigator.clipboard.writeText(structuredPrompt);
+    showToast("Prompt estruturado copiado! Abrindo Gemini Notebook...", "success");
+  } catch {
+    showToast("Abrindo Gemini Notebook...", "info");
+  }
+
+  const targetUrl = subject.notebookUrl || "[https://notebooklm.google.com/](https://notebooklm.google.com/)";
+  window.open(targetUrl, "_blank", "noopener,noreferrer");
+}
+
+function renderNotebookView() {
+  if (!state.userData) return;
+  populateSubjectSelect("nb-flow1-subject", true);
+  populateTopicSelect("nb-flow1-subject", "nb-flow1-topic", "Todos os tópicos da matéria");
+
+  populateSubjectSelect("rev-subject-select", true);
+  populateTopicSelect("rev-subject-select", "rev-topic-select", "Selecione um tópico...");
+
+  syncFlow1NotebookLink();
+  loadSavedReverseStudy();
+}
+
+function syncFlow1NotebookLink() {
+  const sId = $("nb-flow1-subject")?.value;
+  const subj = (state.userData?.subjects || []).find((s) => s.id === sId);
+  $("nb-link-input").value = subj?.notebookUrl || "";
+}
+
+function loadSavedReverseStudy() {
+  const sId = $("rev-subject-select")?.value;
+  const tId = $("rev-topic-select")?.value;
+  const wrapper = $("rev-results-wrapper");
+
+  const subj = (state.userData?.subjects || []).find((s) => s.id === sId);
+  const topic = subj?.topics?.find((t) => t.id === tId);
+
+  if (!topic || !topic.reverseStudy) {
+    wrapper.classList.add("hidden");
+    return;
+  }
+
+  renderReverseStudyOutput(topic.reverseStudy);
+}
+
+function renderReverseStudyOutput(rs) {
+  $("rev-results-wrapper").classList.remove("hidden");
+  $("rev-summary-output").textContent = rs.summary || "";
+  $("rev-audio-script-output").textContent = rs.audioScript || "";
+  state.tts.script = rs.audioScript || rs.summary || "";
+
+  const fcGrid = $("rev-flashcards-grid");
+  const cards = rs.flashcards || [];
+
+  fcGrid.innerHTML = cards
+    .map(
+      (fc, idx) => `
+      <div class="mini-flashcard p-4 rounded-2xl bg-white border border-way-200 space-y-2" data-fc-idx="${idx}">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-way-700">Flashcard ${idx + 1}</span>
+          <span class="fc-side-tag text-[10px] text-slate-400">Toque para virar</span>
+        </div>
+        <p class="fc-body text-xs font-semibold text-way-950 leading-relaxed">${escapeHTML(fc.q)}</p>
+      </div>`
+    )
+    .join("");
+
+  fcGrid.querySelectorAll(".mini-flashcard").forEach((cardEl) => {
+    cardEl.addEventListener("click", () => {
+      const idx = Number(cardEl.dataset.fcIdx);
+      const fc = cards[idx];
+      const flipped = cardEl.classList.toggle("flipped");
+      cardEl.querySelector(".fc-body").textContent = flipped ? fc.a : fc.q;
+      cardEl.querySelector(".fc-side-tag").textContent = flipped ? "Resposta" : "Pergunta";
+    });
+  });
+}
+
+// --- Web Speech API (TTS para Resumo em Áudio) ---
+function speakText(text, rate = 1) {
+  if (!("speechSynthesis" in window)) {
+    showToast("Seu navegador não suporta síntese de voz (Web Speech API).", "warning");
+    return;
+  }
+  if (!text) {
+    showToast("Nenhum roteiro de áudio disponível.", "warning");
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "pt-BR";
+  utterance.rate = Number(rate) || 1;
+
+  const voices = window.speechSynthesis.getVoices();
+  const ptVoice = voices.find((v) => v.lang.toLowerCase().includes("pt-br")) || voices.find((v) => v.lang.toLowerCase().startsWith("pt"));
+  if (ptVoice) utterance.voice = ptVoice;
+
+  state.tts.utterance = utterance;
+  window.speechSynthesis.speak(utterance);
+}
+
+function setupNotebookEvents() {
+  // Fluxo 1
+  $("nb-flow1-subject")?.addEventListener("change", () => {
+    populateTopicSelect("nb-flow1-subject", "nb-flow1-topic", "Todos os tópicos da matéria");
+    syncFlow1NotebookLink();
+  });
+
+  $("btn-send-to-notebooklm")?.addEventListener("click", () => {
+    const sId = $("nb-flow1-subject").value;
+    const tId = $("nb-flow1-topic").value;
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    if (!subj) {
+      showToast("Selecione uma matéria para enviar ao Gemini Notebook.", "warning");
+      return;
+    }
+    const topic = subj.topics.find((t) => t.id === tId) || null;
+    sendToGeminiNotebook(subj, topic);
+  });
+
+  $("btn-save-nb-link")?.addEventListener("click", async () => {
+    const sId = $("nb-flow1-subject").value;
+    const url = $("nb-link-input").value.trim();
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    if (!subj) {
+      showToast("Selecione uma matéria primeiro.", "warning");
+      return;
+    }
+    subj.notebookUrl = url;
+    await saveUserData();
+    showToast("Link do Gemini Notebook salvo na matéria!", "success");
+  });
+
+  // Fluxo 2 (Estudo Reverso)
+  $("rev-subject-select")?.addEventListener("change", () => {
+    populateTopicSelect("rev-subject-select", "rev-topic-select", "Selecione um tópico...");
+    loadSavedReverseStudy();
+  });
+
+  $("rev-topic-select")?.addEventListener("change", loadSavedReverseStudy);
+
+  $("rev-pdf-input")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    $("rev-pdf-status").textContent = `Extraindo texto de "${file.name}"...`;
+    try {
+      const text = await extractTextFromPDF(file);
+      $("rev-text-input").value = text;
+      $("rev-pdf-status").textContent = `PDF carregado: ${file.name} (${text.length} caracteres)`;
+      showToast("PDF lido com sucesso no navegador!", "success");
+    } catch (err) {
+      console.error(err);
+      $("rev-pdf-status").textContent = "Não foi possível extrair texto deste PDF.";
+      showToast("Erro ao ler o PDF. Você pode colar o texto manualmente abaixo.", "error");
+    }
+  });
+
+  $("btn-process-reverse-study")?.addEventListener("click", async () => {
+    const apiKey = state.userData?.settings?.geminiApiKey?.trim();
+    if (!apiKey) {
+      showToast("Adicione sua Gemini API Key na aba Configurações para usar a IA.", "warning");
+      return;
+    }
+
+    const sId = $("rev-subject-select").value;
+    const tId = $("rev-topic-select").value;
+    const sourceText = $("rev-text-input").value.trim();
+
+    if (!sId || !tId) {
+      showToast("Selecione a matéria e o tópico de destino.", "warning");
+      return;
+    }
+    if (sourceText.length < 40) {
+      showToast("Carregue um PDF ou cole o material de estudo antes de gerar.", "warning");
+      return;
+    }
+
+    const subj = state.userData.subjects.find((s) => s.id === sId);
+    const topic = subj?.topics?.find((t) => t.id === tId);
+    if (!subj || !topic) return;
+
+    const btn = $("btn-process-reverse-study");
+    btn.disabled = true;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Estudo Reverso com IA...</span>`;
+    refreshIcons();
+
+    try {
+      const prompt = `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
+Matéria: ${subj.name}
+Tópico: ${topic.name}
+
+Com base no material abaixo, gere em Português do Brasil:
+1. "summary": Um resumo curto, claro e objetivo em tópicos (para leitura rápida antes do PDF completo).
+2. "audioScript": Um roteiro fluido e natural estilo podcast solo de 2 a 3 minutos explicando os pontos centrais (sem marcações técnicas como [música] ou asteriscos, pronto para ser narrado em voz alta).
+3. "flashcards": Exatamente 10 flashcards no formato { "q": "pergunta objetiva", "a": "resposta direta e completa" }.
+
+Retorne APENAS um JSON válido neste formato exato:
+{
+  "summary": "...",
+  "audioScript": "...",
+  "flashcards": [
+    { "q": "...", "a": "..." }
+  ]
+}
+
+MATERIAL BASE:
+${sourceText.slice(0, 28000)}`;
+
+      const result = await callGeminiJSON(prompt, apiKey);
+      if (!result.summary || !Array.isArray(result.flashcards)) {
+        throw new Error("Formato inesperado retornado pela IA.");
+      }
+
+      topic.reverseStudy = {
+        summary: result.summary,
+        audioScript: result.audioScript || result.summary,
+        flashcards: result.flashcards.slice(0, 10),
+        updatedAt: new Date().toISOString()
+      };
+
+      state.userData.stats.reverseStudiesCount = (state.userData.stats.reverseStudiesCount || 0) + 1;
+
+      await checkAndUnlockAchievements();
+      await saveUserData();
+      renderReverseStudyOutput(topic.reverseStudy);
+      showToast("Estudo Reverso (Resumo + Áudio + 10 Flashcards) gerado e salvo na nuvem!", "success");
+    } catch (err) {
+      console.error(err);
+      showToast("Falha ao gerar com a Gemini API. Confira sua chave em Configurações.", "error");
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i><span>Gerar Estudo Reverso (Resumo + Áudio + 10 Flashcards)</span>`;
+      refreshIcons();
+    }
+  });
+
+  // Abas de resultado do Estudo Reverso
+  document.querySelectorAll(".rev-result-tab").forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => {
+      const target = tabBtn.dataset.revtab;
+      document.querySelectorAll(".rev-result-tab").forEach((b) => b.classList.toggle("active", b === tabBtn));
+      document.querySelectorAll(".rev-result-panel").forEach((p) => {
+        p.classList.toggle("hidden", p.id !== `rev-panel-${target}`);
+      });
+    });
+  });
+
+  // Controles de TTS
+  $("btn-tts-play")?.addEventListener("click", () => {
+    if (window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+    } else {
+      speakText(state.tts.script, Number($("tts-rate").value || 1));
+    }
+  });
+
+  $("btn-tts-pause")?.addEventListener("click", () => {
+    if (window.speechSynthesis.speaking) {
+      window.speechSynthesis.pause();
+    }
+  });
+
+  $("btn-tts-stop")?.addEventListener("click", () => {
+    window.speechSynthesis.cancel();
+  });
+
+  $("tts-rate")?.addEventListener("change", () => {
+    if (window.speechSynthesis.speaking) {
+      speakText(state.tts.script, Number($("tts-rate").value || 1));
+    }
+  });
+}
+
+// ==========================================================================
+// VIEW 5: REVISÕES, FLASHCARDS & REVISÃO RELÂMPAGO SURPRESA
+// ==========================================================================
+function renderReviewsView() {
+  if (!state.userData) return;
+
+  // 1. Fila Sequencial de Revisão
+  const queueEl = $("review-queue-list");
+  const queue = state.userData.reviewQueue || [];
+
+  if (queue.length === 0) {
+    queueEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Conclua blocos de conteúdo novo para alimentar sua fila sequencial.</p>`;
+  } else {
+    queueEl.innerHTML = queue
+      .map((item, idx) => {
+        const s = state.userData.subjects.find((x) => x.id === item.subjectId);
+        const t = s?.topics?.find((x) => x.id === item.topicId);
+        if (!s || !t) return "";
+        return `
+          <div class="p-3 rounded-xl bg-way-50/80 border border-way-100 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-full ${idx === 0 ? "bg-way-600 text-white" : "bg-way-200 text-way-900"} text-[11px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-way-950 truncate">${escapeHTML(t.name)}</p>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHTML(s.name)}</p>
+              </div>
+            </div>
+            ${idx === 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-way-600 text-white shrink-0">Próximo</span>` : ""}
+          </div>`;
+      })
+      .join("");
+  }
+
+  // 2. Revisão Direcionada por Dificuldade
+  const weakEl = $("review-weak-list");
+  const perfList = getSubjectPerformanceList();
+
+  if (perfList.length === 0) {
+    weakEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Registre suas questões para identificar automaticamente os pontos fracos.</p>`;
+  } else {
+    weakEl.innerHTML = perfList
+      .slice(0, 6)
+      .map((item) => {
+        const color = item.accuracy < 60 ? "text-red-700 bg-red-50 border-red-200" : "text-amber-700 bg-amber-50 border-amber-200";
+        return `
+          <div class="p-3 rounded-xl bg-white border border-slate-100 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-way-950 truncate">${escapeHTML(item.subjectName)}</p>
+              <p class="text-[11px] text-slate-500">${item.correct}/${item.total} acertos</p>
+            </div>
+            <span class="text-xs font-extrabold px-2.5 py-1 rounded-lg border ${color} shrink-0">${item.accuracy}%</span>
+          </div>`;
+      })
+      .join("");
+  }
+
+  // 3. Flashcards Interativos
+  populateSubjectSelect("flashcard-filter-subject", false);
+  loadFlashcardsDeck($("flashcard-filter-subject").value || "all");
+
+  // 4. Histórico de Questões
+  const tbody = $("questions-history-tbody");
+  const logs = state.userData.questionLogs || [];
+  if (logs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">Nenhum registro de questões ainda.</td></tr>`;
+  } else {
+    tbody.innerHTML = logs
+      .slice(0, 25)
+      .map((log) => {
+        const pct = Math.round((log.correct / log.total) * 100);
+        const dateStr = new Date(log.date).toLocaleDateString("pt-BR");
+        const pctColor = pct < 60 ? "text-red-600" : pct < 80 ? "text-amber-600" : "text-way-700";
+        return `
+          <tr class="hover:bg-way-50/50">
+            <td class="py-2.5 pr-4 text-slate-500">${dateStr}</td>
+            <td class="py-2.5 pr-4 font-semibold text-way-950">${escapeHTML(log.subjectName)}</td>
+            <td class="py-2.5 pr-4 text-slate-600">${escapeHTML(log.topicName || "Geral")}</td>
+            <td class="py-2.5 pr-4">${log.total}</td>
+            <td class="py-2.5 pr-4">${log.correct}</td>
+            <td class="py-2.5 font-bold ${pctColor}">${pct}%</td>
+          </tr>`;
+      })
+      .join("");
+  }
+}
+
+function loadFlashcardsDeck(filterSubjectId = "all") {
+  state.flashcards.list = getAllFlashcards(filterSubjectId);
+  state.flashcards.index = 0;
+  state.flashcards.flipped = false;
+  renderActiveFlashcard();
+}
+
+function renderActiveFlashcard() {
+  const { list, index, flipped } = state.flashcards;
+  const box = $("active-flashcard");
+  const sideBadge = $("flashcard-side-badge");
+  const textEl = $("flashcard-text");
+  const counterEl = $("flashcard-counter");
+
+  if (list.length === 0) {
+    box.classList.remove("flipped");
+    sideBadge.textContent = "Flashcards";
+    textEl.textContent = 'Gere flashcards na aba "Gemini Notebook & IA" para praticar aqui.';
+    counterEl.textContent = "0 / 0";
+    return;
+  }
+
+  const card = list[index];
+  box.classList.toggle("flipped", flipped);
+  sideBadge.textContent = flipped
+    ? `Resposta · ${card.subjectName}`
+    : `Pergunta · ${card.subjectName}`;
+  textEl.textContent = flipped ? card.a : card.q;
+  counterEl.textContent = `${index + 1} / ${list.length}`;
+}
+
+// --- Revisão Relâmpago Surpresa (Guiada por Dificuldade) ---
+function triggerFlashReview(isManual = false) {
+  if (!state.userData) return;
+
+  const perfList = getSubjectPerformanceList();
+  const weakest = perfList[0] || null;
+
+  let chosenCard = null;
+  let reason = "";
+
+  // Tenta pegar flashcard da matéria com menor taxa de acerto
+  if (weakest) {
+    const weakCards = getAllFlashcards(weakest.subjectId);
+    if (weakCards.length > 0) {
+      chosenCard = weakCards[Math.floor(Math.random() * weakCards.length)];
+      reason = `Sua taxa de acertos em ${weakest.subjectName} está em ${weakest.accuracy}%. Vamos reforçar este conceito agora!`;
+    }
+  }
+
+  // Fallback para qualquer flashcard salvo
+  if (!chosenCard) {
+    const allCards = getAllFlashcards("all");
+    if (allCards.length > 0) {
+      chosenCard = allCards[Math.floor(Math.random() * allCards.length)];
+      reason = weakest
+        ? `Reforço relâmpago ativo! Aproveite para revisar e depois resolva 5 questões de ${weakest.subjectName} (${weakest.accuracy}%).`
+        : "Revisão Relâmpago surpresa para fixar o conteúdo na memória de longo prazo!";
+    }
+  }
+
+  // Fallback quando ainda não há flashcards, mas há matéria com dificuldade
+  if (!chosenCard && weakest) {
+    chosenCard = {
+      subjectName: weakest.subjectName,
+      topicName: "Reforço Rápido",
+      q: `Desafio Relâmpago de ${weakest.subjectName}: resolva agora 5 questões rápidas na sua plataforma externa e revise os erros!`,
+      a: `Taxa atual: ${weakest.accuracy}% (${weakest.correct}/${weakest.total}). Após resolver, registre o novo desempenho na aba Estudo.`
+    };
+    reason = `Detectamos dificuldade em ${weakest.subjectName} (${weakest.accuracy}% de acertos).`;
+  }
+
+  if (!chosenCard) {
+    if (isManual) {
+      showToast("Gere flashcards no Estudo Reverso ou registre questões para ativar as Revisões Relâmpago.", "info");
+    }
+    return;
+  }
+
+  state.flashReview.currentItem = chosenCard;
+  state.flashReview.flipped = false;
+
+  $("flash-modal-subject").textContent = `${chosenCard.subjectName} — ${chosenCard.topicName}`;
+  $("flash-modal-reason").textContent = reason;
+  $("flash-modal-side").textContent = "Pergunta";
+  $("flash-modal-question").textContent = chosenCard.q;
+
+  const modal = $("flash-review-modal");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  refreshIcons();
+}
+
+function startFlashReviewScheduler() {
+  stopFlashReviewScheduler();
+  // Dispara surpresa a cada ~22 minutos enquanto o usuário está na plataforma
+  const intervalMs = (18 + Math.floor(Math.random() * 8)) * 60 * 1000;
+  state.flashReview.schedulerId = setInterval(() => {
+    const modalOpen = !$("flash-review-modal").classList.contains("hidden");
+    if (!modalOpen && state.userData && state.currentView !== "spiritual") {
+      triggerFlashReview(false);
+    }
+  }, intervalMs);
+}
+
+function stopFlashReviewScheduler() {
+  if (state.flashReview.schedulerId) {
+    clearInterval(state.flashReview.schedulerId);
+    state.flashReview.schedulerId = null;
+  }
+}
+
+function setupReviewsEvents() {
+  $("flashcard-filter-subject")?.addEventListener("change", (e) => {
+    loadFlashcardsDeck(e.target.value);
+  });
+
+  $("active-flashcard")?.addEventListener("click", () => {
+    if (state.flashcards.list.length === 0) return;
+    state.flashcards.flipped = !state.flashcards.flipped;
+    renderActiveFlashcard();
+  });
+
+  $("btn-fc-prev")?.addEventListener("click", () => {
+    const len = state.flashcards.list.length;
+    if (len === 0) return;
+    state.flashcards.index = (state.flashcards.index - 1 + len) % len;
+    state.flashcards.flipped = false;
+    renderActiveFlashcard();
+  });
+
+  $("btn-fc-next")?.addEventListener("click", () => {
+    const len = state.flashcards.list.length;
+    if (len === 0) return;
+    state.flashcards.index = (state.flashcards.index + 1) % len;
+    state.flashcards.flipped = false;
+    renderActiveFlashcard();
+  });
+
+  // Revisão Relâmpago triggers e modal
+  $("btn-trigger-flash-review")?.addEventListener("click", () => triggerFlashReview(true));
+  $("btn-manual-flash-review")?.addEventListener("click", () => triggerFlashReview(true));
+
+  const closeFlashModal = () => {
+    $("flash-review-modal").classList.add("hidden");
+    $("flash-review-modal").classList.remove("flex");
+  };
+
+  $("btn-close-flash-modal")?.addEventListener("click", closeFlashModal);
+  $("btn-flash-snooze")?.addEventListener("click", closeFlashModal);
+
+  $("flash-modal-card")?.addEventListener("click", () => {
+    const item = state.flashReview.currentItem;
+    if (!item) return;
+    state.flashReview.flipped = !state.flashReview.flipped;
+    $("flash-modal-side").textContent = state.flashReview.flipped ? "Resposta" : "Pergunta";
+    $("flash-modal-question").textContent = state.flashReview.flipped ? item.a : item.q;
+  });
+
+  $("btn-flash-complete")?.addEventListener("click", async () => {
+    state.userData.stats.flashReviewsCount = (state.userData.stats.flashReviewsCount || 0) + 1;
+    closeFlashModal();
+    await checkAndUnlockAchievements();
+    await saveUserData();
+    showToast("Revisão Relâmpago concluída! Memória reforçada.", "success");
+  });
+}
+
+// ==========================================================================
+// VIEW 6: CONQUISTAS DA JORNADA (GAMIFICAÇÃO)
+// ==========================================================================
+async function checkAndUnlockAchievements() {
+  if (!state.userData) return;
+  const unlocked = new Set(state.userData.achievements || []);
+  let newlyUnlocked = 0;
+
+  for (const ach of ACHIEVEMENTS_CATALOG) {
+    if (!unlocked.has(ach.id) && ach.check(state.userData)) {
+      unlocked.add(ach.id);
+      newlyUnlocked++;
+      showToast(`Nova conquista desbloqueada: ${ach.title}!`, "success", 5000);
+    }
+  }
+
+  if (newlyUnlocked > 0) {
+    state.userData.achievements = Array.from(unlocked);
+  }
+}
+
+function getJourneyRank(count) {
+  if (count >= 9) return "Mestre do Caminho";
+  if (count >= 6) return "Caminhante Firme";
+  if (count >= 3) return "Explorador Constante";
+  if (count >= 1) return "Em Movimento";
+  return "Primeiro Passo";
+}
+
+function renderAchievementsView() {
+  if (!state.userData) return;
+  const unlocked = new Set(state.userData.achievements || []);
+  const total = ACHIEVEMENTS_CATALOG.length;
+  const count = unlocked.size;
+  const pct = Math.round((count / total) * 100);
+
+  $("ach-rank-title").textContent = getJourneyRank(count);
+  $("ach-progress-text").textContent = `${count} de ${total} medalhas`;
+  $("ach-progress-bar").style.width = `${pct}%`;
+
+  $("achievements-grid").innerHTML = ACHIEVEMENTS_CATALOG.map((ach) => {
+    const isUnlocked = unlocked.has(ach.id);
+    return `
+      <div class="achievement-card ${isUnlocked ? "unlocked" : "locked"} flex items-start gap-3.5">
+        <div class="w-11 h-11 rounded-2xl ${isUnlocked ? "bg-way-600 text-white" : "bg-slate-200 text-slate-500"} flex items-center justify-center shrink-0">
+          <i data-lucide="${ach.icon}" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h4 class="text-sm font-bold text-way-950">${escapeHTML(ach.title)}</h4>
+            ${isUnlocked ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-way-100 text-way-800">Conquistada</span>` : ""}
+          </div>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed">${escapeHTML(ach.desc)}</p>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  refreshIcons();
+}
+
+// ==========================================================================
+// VIEW 7: ESPAÇO ESPIRITUAL & DIÁRIO DE JORNADA (PROTEGIDO POR SENHA)
+// ==========================================================================
+function renderSpiritualView() {
+  if (!state.userData) return;
+  const hasPassword = Boolean(state.userData.spiritualPasswordHash);
+
+  if (!state.spiritualUnlocked) {
+    $("spiritual-lock-screen").classList.remove("hidden");
+    $("spiritual-content").classList.add("hidden");
+    $("spiritual-lock-error").classList.add("hidden");
+    $("spiritual-password-input").value = "";
+
+    if (!hasPassword) {
+      $("spiritual-lock-title").textContent = "Crie a Senha do seu Espaço Espiritual";
+      $("spiritual-lock-desc").textContent =
+        "Defina uma senha pessoal para proteger suas meditações bíblicas e relatos da jornada.";
+      $("btn-spiritual-unlock").textContent = "Definir Senha e Entrar";
+    } else {
+      $("spiritual-lock-title").textContent = "Espaço Espiritual Protegido";
+      $("spiritual-lock-desc").textContent =
+        "Digite sua senha para acessar suas meditações na Palavra de Deus e relatos da preparação.";
+      $("btn-spiritual-unlock").textContent = "Desbloquear Espaço";
+    }
+    return;
+  }
+
+  $("spiritual-lock-screen").classList.add("hidden");
+  $("spiritual-content").classList.remove("hidden");
+  renderBibleMeditations();
+  renderPrepJournal();
+}
+
+function renderBibleMeditations() {
+  const listEl = $("bible-meditations-list");
+  const items = state.userData?.meditations || [];
+
+  if (items.length === 0) {
+    listEl.innerHTML = `
+      <div class="way-card p-8 text-center text-xs text-slate-400 font-serif">
+        Nenhuma meditação bíblica registrada ainda. Reserve um momento de paz para escrever sua primeira reflexão.
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = items
+    .map(
+      (item) => `
+      <article class="way-card p-5 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-way-700">${escapeHTML(item.reference)}</span>
+            <h5 class="text-base font-bold text-way-950 font-serif">${escapeHTML(item.title)}</h5>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[11px] text-slate-400">${new Date(item.createdAt).toLocaleDateString("pt-BR")}</span>
+            <button data-del-med="${item.id}" class="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" title="Excluir">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <p class="text-sm text-slate-700 font-serif whitespace-pre-line leading-relaxed">${escapeHTML(item.text)}</p>
+      </article>`
+    )
+    .join("");
+
+  refreshIcons();
+}
+
+function renderPrepJournal() {
+  const listEl = $("prep-journal-list");
+  const items = state.userData?.journal || [];
+
+  if (items.length === 0) {
+    listEl.innerHTML = `
+      <div class="way-card p-8 text-center text-xs text-slate-400 font-serif">
+        Nenhum relato da preparação ainda. Escreva suas vivências para relembrar no final tudo o que Deus fez por você.
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = items
+    .map(
+      (item) => `
+      <article class="way-card p-5 space-y-2.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-way-100 text-way-800 mb-1">${escapeHTML(item.mood)}</span>
+            <h5 class="text-base font-bold text-way-950 font-serif">${escapeHTML(item.title)}</h5>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-[11px] text-slate-400">${new Date(item.createdAt).toLocaleDateString("pt-BR")}</span>
+            <button data-del-journal="${item.id}" class="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" title="Excluir">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+        <p class="text-sm text-slate-700 font-serif whitespace-pre-line leading-relaxed">${escapeHTML(item.text)}</p>
+      </article>`
+    )
+    .join("");
+
+  refreshIcons();
+}
+
+function setupSpiritualEvents() {
+  $("spiritual-unlock-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pass = $("spiritual-password-input").value;
+    const errEl = $("spiritual-lock-error");
+    errEl.classList.add("hidden");
+
+    if (pass.length < 4) {
+      errEl.textContent = "A senha deve ter pelo menos 4 caracteres.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+
+    const hashed = await hashText(pass);
+
+    if (!state.userData.spiritualPasswordHash) {
+      state.userData.spiritualPasswordHash = hashed;
+      await saveUserData();
+      state.spiritualUnlocked = true;
+      renderSpiritualView();
+      showToast("Senha do Espaço Espiritual configurada com sucesso!", "success");
+    } else if (hashed === state.userData.spiritualPasswordHash) {
+      state.spiritualUnlocked = true;
+      renderSpiritualView();
+    } else {
+      errEl.textContent = "Senha incorreta. Tente novamente.";
+      errEl.classList.remove("hidden");
+    }
+  });
+
+  $("btn-lock-spiritual")?.addEventListener("click", () => {
+    state.spiritualUnlocked = false;
+    renderSpiritualView();
+    showToast("Espaço Espiritual trancado.", "info");
+  });
+
+  document.querySelectorAll(".spiritual-subtab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.sptab;
+      document.querySelectorAll(".spiritual-subtab").forEach((b) => b.classList.toggle("active", b === btn));
+      document.querySelectorAll(".spiritual-panel").forEach((p) => {
+        p.classList.toggle("hidden", p.id !== `spiritual-tab-${target}`);
+      });
+    });
+  });
+
+  $("bible-meditation-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const reference = $("bible-ref").value.trim();
+    const title = $("bible-title").value.trim();
+    const text = $("bible-text").value.trim();
+    if (!reference || !title || !text) return;
+
+    state.userData.meditations.unshift({
+      id: generateId("med"),
+      reference,
+      title,
+      text,
+      createdAt: new Date().toISOString()
+    });
+
+    $("bible-ref").value = "";
+    $("bible-title").value = "";
+    $("bible-text").value = "";
+
+    await checkAndUnlockAchievements();
+    await saveUserData();
+    renderBibleMeditations();
+    showToast("Meditação bíblica salva na nuvem.", "success");
+  });
+
+  $("prep-journal-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = $("journal-title").value.trim();
+    const mood = $("journal-mood").value;
+    const text = $("journal-text").value.trim();
+    if (!title || !text) return;
+
+    state.userData.journal.unshift({
+      id: generateId("jour"),
+      title,
+      mood,
+      text,
+      createdAt: new Date().toISOString()
+    });
+
+    $("journal-title").value = "";
+    $("journal-text").value = "";
+
+    await checkAndUnlockAchievements();
+    await saveUserData();
+    renderPrepJournal();
+    showToast("Relato da jornada registrado.", "success");
+  });
+
+  $("bible-meditations-list")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-del-med]");
+    if (!btn) return;
+    if (!confirm("Remover esta meditação bíblica?")) return;
+    state.userData.meditations = state.userData.meditations.filter((m) => m.id !== btn.dataset.delMed);
+    await saveUserData();
+    renderBibleMeditations();
+  });
+
+  $("prep-journal-list")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-del-journal]");
+    if (!btn) return;
+    if (!confirm("Remover este relato da jornada?")) return;
+    state.userData.journal = state.userData.journal.filter((j) => j.id !== btn.dataset.delJournal);
+    await saveUserData();
+    renderPrepJournal();
+  });
+}
+
+// ==========================================================================
+// VIEW 8: CONFIGURAÇÕES (API KEY GEMINI + GOOGLE DRIVE + PERFIL)
+// ==========================================================================
+function renderSettingsView() {
+  if (!state.userData) return;
+  $("settings-gemini-key").value = state.userData.settings.geminiApiKey || "";
+  $("settings-drive-link").value = state.userData.settings.driveFolderUrl || "";
+  $("settings-name").value = state.userData.profile.name || "";
+  $("settings-modality").value = state.userData.profile.modality || "concurso";
+}
+
+function setupSettingsEvents() {
+  $("settings-integrations-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    state.userData.settings.geminiApiKey = $("settings-gemini-key").value.trim();
+    state.userData.settings.driveFolderUrl = $("settings-drive-link").value.trim();
+
+    await saveUserData();
+    renderShellMeta();
+    showToast("Chave Gemini API e link do Google Drive salvos com segurança!", "success");
+  });
+
+  $("settings-profile-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newName = $("settings-name").value.trim();
+    const newModality = $("settings-modality").value;
+    if (!newName) return;
+
+    const prevModality = state.userData.profile.modality;
+    state.userData.profile.name = newName;
+    state.userData.profile.modality = newModality;
+
+    // Se mudou para ENEM e ainda não tem matérias, carrega as padrão do ENEM
+    if (newModality === "enem" && prevModality !== "enem" && state.userData.subjects.length === 0) {
+      state.userData.subjects = JSON.parse(JSON.stringify(ENEM_DEFAULT_SUBJECTS));
+    }
+
+    await saveUserData();
+    renderShellMeta();
+    showToast("Perfil atualizado!", "success");
+  });
+
+  $("settings-spiritual-pass-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newPass = $("settings-new-spiritual-pass").value;
+    if (newPass.length < 4) {
+      showToast("A nova senha precisa ter pelo menos 4 caracteres.", "warning");
+      return;
+    }
+
+    state.userData.spiritualPasswordHash = await hashText(newPass);
+    $("settings-new-spiritual-pass").value = "";
+    await saveUserData();
+    showToast("Senha do Espaço Espiritual atualizada!", "success");
+  });
+}
+
+// ==========================================================================
+// AMBIENTE SONORO: PLAYER DE MÚSICA LOCAL (INDEXEDDB)
+// ==========================================================================
+function openAudioDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("WayAudioDB", 1);
+    req.onupgradeneeded = (e) => {
+      const idb = e.target.result;
+      if (!idb.objectStoreNames.contains("tracks")) {
+        idb.createObjectStore("tracks", { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function initAudioPlayer() {
+  try {
+    state.audio.db = await openAudioDB();
+    await loadTracksFromIndexedDB();
+  } catch (err) {
+    console.error("Erro ao abrir IndexedDB de áudio:", err);
+  }
+
+  const modeSelect = $("music-playback-mode");
+  if (modeSelect) modeSelect.value = state.audio.mode;
+
+  const audioEl = $("way-audio-element");
+  audioEl.volume = Number($("player-volume")?.value || 0.6);
+
+  // Abrir / fechar gaveta de música
+  const openDrawer = () => $("music-drawer-overlay").classList.remove("hidden");
+  const closeDrawer = () => $("music-drawer-overlay").classList.add("hidden");
+
+  $("btn-open-music-drawer")?.addEventListener("click", openDrawer);
+  $("btn-open-music-drawer-side")?.addEventListener("click", openDrawer);
+  $("btn-close-music-drawer")?.addEventListener("click", closeDrawer);
+  $("music-drawer-overlay")?.addEventListener("click", (e) => {
+    if (e.target === $("music-drawer-overlay")) closeDrawer();
+  });
+
+  // Modo de reprodução
+  modeSelect?.addEventListener("change", (e) => {
+    state.audio.mode = e.target.value;
+    localStorage.setItem("way_music_mode", state.audio.mode);
+    syncAudioWithStudyState();
+    updateAudioUI();
+  });
+
+  // Upload de arquivos locais
+  $("music-file-input")?.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0 || !state.audio.db) return;
+
+    for (const file of files) {
+      const track = {
+        id: generateId("trk"),
+        name: file.name.replace(/\.[^/.]+$/, ""),
+        type: file.type,
+        blob: file,
+        createdAt: Date.now()
+      };
+      await saveTrackToIndexedDB(track);
+    }
+
+    e.target.value = "";
+    await loadTracksFromIndexedDB();
+    showToast(`${files.length} música(s) adicionada(s) à sua playlist local!`, "success");
+  });
+
+  // Controles do player
+  $("btn-player-play")?.addEventListener("click", toggleAudioPlay);
+  $("mini-audio-play")?.addEventListener("click", toggleAudioPlay);
+  $("btn-player-prev")?.addEventListener("click", () => stepTrack(-1));
+  $("btn-player-next")?.addEventListener("click", () => stepTrack(1));
+
+  $("player-volume")?.addEventListener("input", (e) => {
+    audioEl.volume = Number(e.target.value);
+  });
+
+  $("player-seek-bar")?.addEventListener("input", (e) => {
+    if (audioEl.duration) {
+      audioEl.currentTime = (Number(e.target.value) / 100) * audioEl.duration;
+    }
+  });
+
+  audioEl.addEventListener("timeupdate", () => {
+    if (!audioEl.duration) return;
+    const pct = (audioEl.currentTime / audioEl.duration) * 100;
+    $("player-seek-bar").value = pct;
+    $("player-time-display").textContent = `${formatAudioTime(audioEl.currentTime)} / ${formatAudioTime(audioEl.duration)}`;
+  });
+
+  audioEl.addEventListener("ended", () => {
+    stepTrack(1);
+  });
+
+  audioEl.addEventListener("play", () => {
+    state.audio.isPlaying = true;
+    updateAudioUI();
+  });
+
+  audioEl.addEventListener("pause", () => {
+    state.audio.isPlaying = false;
+    updateAudioUI();
+  });
+
+  // Delegação da playlist
+  $("music-playlist-list")?.addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("button[data-del-track]");
+    if (delBtn) {
+      await deleteTrackFromIndexedDB(delBtn.dataset.delTrack);
+      await loadTracksFromIndexedDB();
+      return;
+    }
+
+    const row = e.target.closest("[data-play-index]");
+    if (row) {
+      playTrackAtIndex(Number(row.dataset.playIndex));
+    }
+  });
+
+  updateAudioUI();
+}
+
+function saveTrackToIndexedDB(track) {
+  return new Promise((resolve, reject) => {
+    const tx = state.audio.db.transaction("tracks", "readwrite");
+    tx.objectStore("tracks").put(track);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function deleteTrackFromIndexedDB(id) {
+  return new Promise((resolve, reject) => {
+    const tx = state.audio.db.transaction("tracks", "readwrite");
+    tx.objectStore("tracks").delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadTracksFromIndexedDB() {
+  if (!state.audio.db) return;
+
+  // Revoga URLs antigas para liberar memória
+  state.audio.tracks.forEach((t) => t.url && URL.revokeObjectURL(t.url));
+
+  const rawTracks = await new Promise((resolve, reject) => {
+    const tx = state.audio.db.transaction("tracks", "readonly");
+    const req = tx.objectStore("tracks").getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+
+  state.audio.tracks = rawTracks
+    .sort((a, b) => a.createdAt - b.createdAt)
+    .map((t) => ({
+      ...t,
+      url: URL.createObjectURL(t.blob)
+    }));
+
+  if (state.audio.currentIndex >= state.audio.tracks.length) {
+    state.audio.currentIndex = state.audio.tracks.length > 0 ? 0 : -1;
+  }
+
+  renderPlaylist();
+  updateAudioUI();
+}
+
+function renderPlaylist() {
+  const container = $("music-playlist-list");
+  if (!container) return;
+
+  if (state.audio.tracks.length === 0) {
+    container.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Nenhuma música adicionada ainda.</p>`;
+    return;
+  }
+
+  container.innerHTML = state.audio.tracks
+    .map((track, idx) => {
+      const isCurrent = idx === state.audio.currentIndex;
+      return `
+        <div data-play-index="${idx}" class="playlist-item ${isCurrent ? "playing" : ""} flex items-center justify-between gap-2 p-2.5 rounded-xl border border-way-100 bg-way-50/40 hover:bg-way-50 cursor-pointer">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="${isCurrent && state.audio.isPlaying ? "volume-2" : "music"}" class="w-4 h-4 text-way-600 shrink-0"></i>
+            <span class="text-xs font-semibold text-way-950 truncate">${escapeHTML(track.name)}</span>
+          </div>
+          <button data-del-track="${track.id}" class="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 shrink-0" title="Remover música">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>`;
+    })
+    .join("");
+
+  refreshIcons();
+}
+
+function playTrackAtIndex(index) {
+  if (state.audio.mode === "off") {
+    showToast('O áudio está no modo "Desligado". Altere o modo para ouvir.', "info");
+    return;
+  }
+  if (index < 0 || index >= state.audio.tracks.length) return;
+
+  const audioEl = $("way-audio-element");
+  state.audio.currentIndex = index;
+  audioEl.src = state.audio.tracks[index].url;
+  audioEl.play().catch(() => {});
+  renderPlaylist();
+  updateAudioUI();
+}
+
+function toggleAudioPlay() {
+  if (state.audio.mode === "off") {
+    showToast('O áudio está configurado como "Desligado".', "info");
+    return;
+  }
+  if (state.audio.tracks.length === 0) {
+    $("music-drawer-overlay").classList.remove("hidden");
+    showToast("Adicione arquivos de música (.mp3, .wav, .ogg) para começar.", "info");
+    return;
+  }
+
+  const audioEl = $("way-audio-element");
+  if (state.audio.currentIndex === -1) {
+    playTrackAtIndex(0);
+    return;
+  }
+
+  if (audioEl.paused) {
+    if (!audioEl.src) audioEl.src = state.audio.tracks[state.audio.currentIndex].url;
+    audioEl.play().catch(() => {});
+  } else {
+    audioEl.pause();
+  }
+}
+
+function stepTrack(delta) {
+  const len = state.audio.tracks.length;
+  if (len === 0) return;
+  const next = state.audio.currentIndex === -1 ? 0 : (state.audio.currentIndex + delta + len) % len;
+  playTrackAtIndex(next);
+}
+
+function syncAudioWithStudyState() {
+  const audioEl = $("way-audio-element");
+  if (!audioEl) return;
+
+  if (state.audio.mode === "off") {
+    audioEl.pause();
+    return;
+  }
+
+  if (state.audio.mode === "study-only") {
+    if (state.timer.running && state.audio.tracks.length > 0) {
+      if (state.audio.currentIndex === -1) {
+        playTrackAtIndex(0);
+      } else if (audioEl.paused) {
+        if (!audioEl.src) audioEl.src = state.audio.tracks[state.audio.currentIndex].url;
+        audioEl.play().catch(() => {});
+      }
+    } else {
+      audioEl.pause();
+    }
+  }
+}
+
+function updateAudioUI() {
+  const current = state.audio.tracks[state.audio.currentIndex];
+  const modeTextMap = {
+    background: "Plano de fundo",
+    "study-only": "Apenas nos estudos",
+    off: "Áudio desligado"
+  };
+
+  $("player-current-track").textContent = current ? current.name : "Nenhuma música selecionada";
+  $("mini-audio-title").textContent = current ? current.name : "Ambiente Sonoro";
+  $("mini-audio-mode-label").textContent = modeTextMap[state.audio.mode] || "";
+
+  const iconName = state.audio.isPlaying ? "pause" : "play";
+  $("btn-player-play").innerHTML = `<i data-lucide="${iconName}" class="w-5 h-5"></i>`;
+  $("mini-audio-play").innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4"></i>`;
+
+  renderPlaylist();
+  refreshIcons();
+}
+
+// ==========================================================================
+// BOOTSTRAP DA APLICAÇÃO
+// ==========================================================================
+function hideInitialLoader() {
+  const loader = $("app-loading");
+  if (!loader) return;
+  loader.classList.add("opacity-0", "pointer-events-none");
+  setTimeout(() => loader.classList.add("hidden"), 300);
+}
+
+function showAuthScreen() {
+  $("app-shell").classList.add("hidden");
+  $("auth-screen").classList.remove("hidden");
+  updateSlotsIndicator();
+  hideInitialLoader();
+  refreshIcons();
+}
+
+function showAppShell() {
+  $("auth-screen").classList.add("hidden");
+  $("app-shell").classList.remove("hidden");
+  hideInitialLoader();
+  navigateTo("dashboard");
+  startFlashReviewScheduler();
+  refreshIcons();
+}
+
+function bootstrap() {
+  setupAuthUI();
+  setupNavigation();
+  setupStudyEvents();
+  setupSubjectsEvents();
+  setupNotebookEvents();
+  setupReviewsEvents();
+  setupSpiritualEvents();
+  setupSettingsEvents();
+  initAudioPlayer();
+  refreshIcons();
+
+  if (!isFirebaseConfigured) {
+    showAuthScreen();
+    showToast("Configure o bloco firebaseConfig no topo de app.js para ativar o banco na nuvem.", "warning", 6000);
+    return;
+  }
+
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) {
+      state.user = null;
+      state.userData = null;
+      showAuthScreen();
+      return;
+    }
+
+    state.user = user;
+    try {
+      let data = await loadUserData(user.uid);
+      if (!data) {
+        data = createInitialUserData(user.email.split("@")[0], user.email, "concurso");
+        await setDoc(doc(db, "users", user.uid), data);
+      }
+      state.userData = data;
+      showAppShell();
+    } catch (err) {
+      console.error("Erro ao carregar perfil:", err);
+      showToast("Erro ao carregar seus dados no Firestore. Verifique as regras de segurança.", "error", 6000);
+      showAuthScreen();
+    }
+  });
+}
+
+bootstrap();
