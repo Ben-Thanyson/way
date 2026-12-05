@@ -1711,7 +1711,7 @@ ${rawText.slice(0, 28000)}`;
 }
 
 // ==========================================================================
-// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO & PODCAST MULTI-SPEAKER TTS
+// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO & PODCAST MULTI-SPEAKER TTS (6+ MIN)
 // ==========================================================================
 async function extractTextFromPDF(file) {
   if (!window.pdfjsLib) {
@@ -1743,7 +1743,8 @@ async function callGeminiAPI(prompt, apiKey) {
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.4,
+          temperature: 0.45,
+          maxOutputTokens: 8192,
           responseMimeType: "application/json"
         }
       })
@@ -1812,7 +1813,6 @@ async function callGeminiJSON(prompt, apiKey) {
 
 // --- Parser de Diálogo para Multi-Speaker Parts (speech_metadata.speaker) ---
 function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
-  // Garante quebra de linha antes de cada rótulo de apresentador, mesmo se vier inline
   const normalized = String(dialogueScript)
     .replace(/\r\n/g, "\n")
     .replace(/(?=(?:\*{0,2}\s*(?:Apresentador|Narrador|Speaker)\s*[12]\s*\*{0,2}\s*:))/gi, "\n");
@@ -1862,7 +1862,7 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
     }
   }
 
-  // Fallback caso o roteiro antigo não tenha rótulos "Apresentador 1:" / "Apresentador 2:"
+  // Fallback caso o roteiro não tenha rótulos explícitos
   if (parts.length === 0 && lines.length > 0) {
     lines.forEach((line, idx) => {
       const speaker = idx % 2 === 0 ? PODCAST_SPEAKER_1 : PODCAST_SPEAKER_2;
@@ -1878,7 +1878,31 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
   return parts;
 }
 
-// --- Síntese de Voz Real Multi-Speaker (gemini-3.8-flash-tts) ---
+// Divide as falas em 3 blocos equilibrados (ou mais se passar de 30 falas, com 8 a 10 falas por bloco)
+function splitPartsIntoBlocks(parts, targetBlocks = 3, maxPartsPerBlock = 10) {
+  if (parts.length <= 1) return [parts];
+
+  const blockCount = Math.max(
+    Math.min(targetBlocks, parts.length),
+    Math.ceil(parts.length / maxPartsPerBlock)
+  );
+
+  const blocks = [];
+  const baseSize = Math.floor(parts.length / blockCount);
+  let remainder = parts.length % blockCount;
+  let start = 0;
+
+  for (let i = 0; i < blockCount; i++) {
+    const size = baseSize + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder--;
+    blocks.push(parts.slice(start, start + size));
+    start += size;
+  }
+
+  return blocks.filter((b) => b.length > 0);
+}
+
+// --- Utilitários de PCM/WAV e Concatenação Contínua ---
 function base64ToUint8Array(base64) {
   const binaryString = atob(base64);
   const len = binaryString.length;
@@ -1889,8 +1913,7 @@ function base64ToUint8Array(base64) {
   return bytes;
 }
 
-function pcm16ToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
-  const bitsPerSample = 16;
+function pcmToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1, bitsPerSample = 16) {
   const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
   const blockAlign = (numChannels * bitsPerSample) / 8;
   const buffer = new ArrayBuffer(44 + pcmBytes.length);
@@ -1920,31 +1943,99 @@ function pcm16ToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1) {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-function inlineAudioToWavBlob(base64Data, mimeType = "audio/wav") {
+function extractPcmFromInlineAudio(base64Data, mimeType = "audio/wav") {
   const bytes = base64ToUint8Array(base64Data);
   const isRiffWav =
-    bytes.length >= 4 &&
+    bytes.length >= 44 &&
     bytes[0] === 0x52 &&
     bytes[1] === 0x49 &&
     bytes[2] === 0x46 &&
     bytes[3] === 0x46;
 
-  if (isRiffWav || mimeType.toLowerCase().includes("wav")) {
-    return new Blob([bytes], { type: "audio/wav" });
+  if (isRiffWav) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let sampleRate = 24000;
+    let numChannels = 1;
+    let bitsPerSample = 16;
+    let dataOffset = 44;
+    let dataSize = bytes.length - 44;
+
+    let offset = 12;
+    while (offset + 8 <= bytes.length) {
+      const chunkId = String.fromCharCode(
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3]
+      );
+      const chunkSize = view.getUint32(offset + 4, true);
+
+      if (chunkId === "fmt " && offset + 24 <= bytes.length) {
+        numChannels = view.getUint16(offset + 10, true) || 1;
+        sampleRate = view.getUint32(offset + 12, true) || 24000;
+        bitsPerSample = view.getUint16(offset + 22, true) || 16;
+      } else if (chunkId === "data") {
+        dataOffset = offset + 8;
+        dataSize = Math.min(chunkSize, bytes.length - dataOffset);
+        break;
+      }
+
+      offset += 8 + chunkSize + (chunkSize % 2);
+    }
+
+    return {
+      pcm: bytes.subarray(dataOffset, dataOffset + dataSize),
+      sampleRate,
+      numChannels,
+      bitsPerSample
+    };
   }
 
   const rateMatch = mimeType.match(/rate=(\d+)/i);
   const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-  return pcm16ToWavBlob(bytes, sampleRate, 1);
+  return {
+    pcm: bytes,
+    sampleRate,
+    numChannels: 1,
+    bitsPerSample: 16
+  };
 }
 
-async function generatePodcastAudioTTS(dialogueScript, apiKey) {
-  const url = `${GEMINI_TTS_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
-  const speakerParts = parseDialogueToMultiSpeakerParts(dialogueScript);
-
-  if (speakerParts.length === 0) {
-    throw new Error("Não foi possível identificar falas válidas no roteiro do podcast.");
+function concatenatePcmChunksToWavBlob(chunks) {
+  if (!chunks.length) {
+    throw new Error("Nenhum bloco de áudio foi retornado pela API.");
   }
+
+  const { sampleRate, numChannels, bitsPerSample } = chunks[0];
+  const bytesPerSample = Math.max(1, bitsPerSample / 8);
+  const blockAlign = numChannels * bytesPerSample;
+  // Pausa sutil de 150ms entre blocos para transição natural
+  const silenceBytesLength = Math.floor(sampleRate * 0.15) * blockAlign;
+
+  let totalLength = 0;
+  chunks.forEach((c, idx) => {
+    totalLength += c.pcm.length;
+    if (idx < chunks.length - 1) {
+      totalLength += silenceBytesLength;
+    }
+  });
+
+  const mergedPcm = new Uint8Array(totalLength);
+  let writeOffset = 0;
+  chunks.forEach((c, idx) => {
+    mergedPcm.set(c.pcm, writeOffset);
+    writeOffset += c.pcm.length;
+    if (idx < chunks.length - 1) {
+      writeOffset += silenceBytesLength;
+    }
+  });
+
+  return pcmToWavBlob(mergedPcm, sampleRate, numChannels, bitsPerSample);
+}
+
+// --- Chamada de 1 bloco ao gemini-3.8-flash-tts ---
+async function requestTtsBlock(blockParts, apiKey, blockIndex, totalBlocks) {
+  const url = `${GEMINI_TTS_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
 
   let response;
   try {
@@ -1955,7 +2046,7 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey) {
         contents: [
           {
             role: "user",
-            parts: speakerParts
+            parts: blockParts
           }
         ],
         generationConfig: {
@@ -1986,7 +2077,7 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey) {
       })
     });
   } catch (networkErr) {
-    throw new Error(`Falha de rede ao conectar ao Gemini TTS: ${networkErr.message}`);
+    throw new Error(`Falha de rede na parte ${blockIndex}/${totalBlocks}: ${networkErr.message}`);
   }
 
   const rawBody = await response.text();
@@ -2001,19 +2092,48 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey) {
     const apiErr = data?.error;
     if (apiErr) {
       const statusTag = apiErr.status || apiErr.code || response.status;
-      throw new Error(`[${statusTag}] ${apiErr.message || rawBody}`);
+      throw new Error(`[${statusTag}] (Parte ${blockIndex}/${totalBlocks}) ${apiErr.message || rawBody}`);
     }
-    throw new Error(`[HTTP ${response.status}] ${rawBody || response.statusText}`);
+    throw new Error(`[HTTP ${response.status}] (Parte ${blockIndex}/${totalBlocks}) ${rawBody || response.statusText}`);
   }
 
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const audioPart = parts.find((p) => p.inlineData && p.inlineData.data);
   if (!audioPart) {
-    throw new Error("A API de voz não retornou dados de áudio (inlineData ausente).");
+    throw new Error(`A API de voz não retornou áudio na parte ${blockIndex}/${totalBlocks} (inlineData ausente).`);
   }
 
   const { data: base64Audio, mimeType } = audioPart.inlineData;
-  return inlineAudioToWavBlob(base64Audio, mimeType || "audio/wav");
+  return extractPcmFromInlineAudio(base64Audio, mimeType || "audio/wav");
+}
+
+// --- Orquestrador de Geração em 3 Blocos Sequenciais + União Contínua ---
+async function generatePodcastAudioTTS(dialogueScript, apiKey, onProgress = null) {
+  const speakerParts = parseDialogueToMultiSpeakerParts(dialogueScript);
+
+  if (speakerParts.length === 0) {
+    throw new Error("Não foi possível identificar falas válidas no roteiro do podcast.");
+  }
+
+  const blocks = splitPartsIntoBlocks(speakerParts, 3, 10);
+  const pcmChunks = [];
+
+  for (let i = 0; i < blocks.length; i++) {
+    const current = i + 1;
+    const total = blocks.length;
+    if (typeof onProgress === "function") {
+      onProgress(current, total, `Gravando parte ${current} de ${total}...`);
+    }
+
+    const pcmChunk = await requestTtsBlock(blocks[i], apiKey, current, total);
+    pcmChunks.push(pcmChunk);
+  }
+
+  if (typeof onProgress === "function") {
+    onProgress(blocks.length, blocks.length, "Unindo blocos de áudio em um podcast contínuo...");
+  }
+
+  return concatenatePcmChunksToWavBlob(pcmChunks);
 }
 
 // --- Cache Local de Podcasts no IndexedDB ---
@@ -2258,18 +2378,29 @@ function speakText(text, rate = 1) {
   window.speechSynthesis.speak(utterance);
 }
 
-async function synthesizeAndAttachPodcast(subjectId, topicId, topicName, dialogueScript, apiKey) {
+async function synthesizeAndAttachPodcast(
+  subjectId,
+  topicId,
+  topicName,
+  dialogueScript,
+  apiKey,
+  onProgressLabel = null
+) {
   const statusEl = $("podcast-status-text");
   const fallbackNotice = $("tts-fallback-notice");
-  if (statusEl) statusEl.textContent = `Sintetizando podcast realista com 2 vozes (${GEMINI_TTS_MODEL})...`;
+  if (statusEl) statusEl.textContent = "Preparando blocos de áudio (2 narradores)...";
 
   try {
-    const wavBlob = await generatePodcastAudioTTS(dialogueScript, apiKey);
+    const wavBlob = await generatePodcastAudioTTS(dialogueScript, apiKey, (_curr, _tot, label) => {
+      if (statusEl) statusEl.textContent = label;
+      if (typeof onProgressLabel === "function") onProgressLabel(label);
+    });
+
     const key = getPodcastStorageKey(subjectId, topicId);
     state.podcast.currentTopicKey = key;
     await savePodcastBlobToDB(key, wavBlob, topicName);
     attachPodcastBlobToPlayer(wavBlob, topicName);
-    showToast("Podcast com 2 narradores gerado com sucesso!", "success");
+    showToast("Podcast completo com 2 narradores gerado com sucesso!", "success");
     return true;
   } catch (ttsErr) {
     console.error("Erro Gemini TTS (ativando Plano B Web Speech API):", ttsErr);
@@ -2337,7 +2468,7 @@ function setupNotebookEvents() {
     }
   });
 
-  // Gerar Estudo Reverso Completo (Texto gemini-3.5-flash-lite + Podcast gemini-3.8-flash-tts)
+  // Gerar Estudo Reverso Completo (Texto profundo gemini-3.5-flash-lite + Podcast 3 blocos gemini-3.8-flash-tts)
   $("btn-process-reverse-study")?.addEventListener("click", async () => {
     const apiKey = state.userData?.settings?.geminiApiKey?.trim();
     if (!apiKey) {
@@ -2364,7 +2495,7 @@ function setupNotebookEvents() {
 
     const btn = $("btn-process-reverse-study");
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Resumo, Roteiro de Podcast e 10 Flashcards...</span>`;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Resumo, Roteiro Profundo (6+ min) e 10 Flashcards...</span>`;
     refreshIcons();
 
     try {
@@ -2374,11 +2505,12 @@ Tópico: ${topic.name}
 
 Com base no material abaixo, gere em Português do Brasil:
 1. "summary": Um resumo curto, claro e objetivo em tópicos (para leitura rápida antes do PDF completo).
-2. "audioScript": Um roteiro de podcast realista, envolvente e didático entre dois apresentadores ("${PODCAST_SPEAKER_1}" e "${PODCAST_SPEAKER_2}") conversando sobre os pontos principais do material.
-   - Use EXATAMENTE os rótulos "${PODCAST_SPEAKER_1}:" e "${PODCAST_SPEAKER_2}:" no início de cada fala, sempre em linhas separadas.
-   - Inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
-   - Não use asteriscos, emojis ou marcações técnicas de som como [música].
-   - Mantenha entre 10 e 16 falas curtas e dinâmicas (cerca de 2 a 3 minutos de áudio).
+2. "audioScript": Um roteiro de podcast profundo, detalhado, envolvente e didático entre dois apresentadores ("${PODCAST_SPEAKER_1}" e "${PODCAST_SPEAKER_2}") sobre os pontos principais do material, pensado para durar no mínimo 6 minutos quando narrado.
+   - EXTENSÃO OBRIGATÓRIA: escreva entre 950 e 1.100 palavras no total, distribuídas em 24 a 30 falas alternadas (cada fala com 30 a 55 palavras bem desenvolvidas). NÃO resuma demais.
+   - CONTEÚDO DO DIÁLOGO: apresentem o tema com contexto, expliquem cada conceito-chave com profundidade, tragam exemplos práticos do dia a dia ou de prova, alertem sobre pegadinhas comuns e façam perguntas rápidas de fixação entre si com respostas explicadas.
+   - FORMATO OBRIGATÓRIO: use EXATAMENTE os rótulos "${PODCAST_SPEAKER_1}:" e "${PODCAST_SPEAKER_2}:" no início de cada fala, sempre em linhas separadas.
+   - NATURALIDADE: inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
+   - Não use asteriscos, emojis, markdown ou marcações técnicas de som como [música].
 3. "flashcards": Exatamente 10 flashcards no formato { "q": "pergunta objetiva", "a": "resposta direta e completa" }.
 
 Retorne APENAS um JSON válido neste formato exato:
@@ -2411,11 +2543,18 @@ ${sourceText.slice(0, 28000)}`;
       await saveUserData();
       renderReverseStudyOutput(topic.reverseStudy);
 
-      // Etapa 2: Sintetizar o Podcast com 2 narradores via gemini-3.8-flash-tts
-      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gravando Podcast com 2 narradores (${GEMINI_TTS_MODEL})...</span>`;
-      refreshIcons();
-
-      await synthesizeAndAttachPodcast(sId, tId, topic.name, topic.reverseStudy.audioScript, apiKey);
+      // Etapa 2: Sintetizar o Podcast em 3 blocos sequenciais e unir em 1 WAV contínuo
+      await synthesizeAndAttachPodcast(
+        sId,
+        tId,
+        topic.name,
+        topic.reverseStudy.audioScript,
+        apiKey,
+        (progressLabel) => {
+          btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>${escapeHTML(progressLabel)}</span>`;
+          refreshIcons();
+        }
+      );
     } catch (err) {
       console.error("Erro Gemini API (Estudo Reverso):", err);
       showToast(`Erro Gemini API: ${err.message}`, "error", 9500);
@@ -2447,11 +2586,14 @@ ${sourceText.slice(0, 28000)}`;
 
     const btn = $("btn-podcast-regenerate");
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Sintetizando...</span>`;
+    btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Preparando...</span>`;
     refreshIcons();
 
     try {
-      await synthesizeAndAttachPodcast(sId, tId, topic.name, script, apiKey);
+      await synthesizeAndAttachPodcast(sId, tId, topic.name, script, apiKey, (progressLabel) => {
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>${escapeHTML(progressLabel)}</span>`;
+        refreshIcons();
+      });
     } finally {
       btn.disabled = false;
       btn.innerHTML = `<i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span>Gerar / Regerar Áudio</span>`;
