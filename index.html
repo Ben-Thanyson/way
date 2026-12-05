@@ -219,22 +219,22 @@
 
         <button data-view="study" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
           <i data-lucide="timer" class="w-4 h-4"></i>
-          <span>Estudo & Blocos 3:1</span>
+          <span>Estudo &amp; Blocos 3:1</span>
         </button>
 
         <button data-view="subjects" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
           <i data-lucide="book-open" class="w-4 h-4"></i>
-          <span>Matérias & Tópicos</span>
+          <span>Matérias &amp; Tópicos</span>
         </button>
 
         <button data-view="notebook" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
           <i data-lucide="sparkles" class="w-4 h-4"></i>
-          <span>Gemini Notebook & IA</span>
+          <span>Gemini Notebook &amp; IA</span>
         </button>
 
         <button data-view="reviews" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
           <i data-lucide="layers" class="w-4 h-4"></i>
-          <span>Revisões & Flashcards</span>
+          <span>Revisões &amp; Flashcards</span>
         </button>
 
         <button data-view="achievements" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all">
@@ -564,7 +564,7 @@
                     <span class="w-7 h-7 rounded-full bg-way-600 text-white text-xs font-bold flex items-center justify-center">1</span>
                     <div>
                       <h4 class="text-sm font-bold text-way-950">Preparação (Antes de ler o PDF)</h4>
-                      <p class="text-xs text-slate-500">Resumo curto, resumo em áudio e 10 flashcards do tópico selecionado.</p>
+                      <p class="text-xs text-slate-500">Resumo curto, podcast com 2 narradores e 10 flashcards do tópico selecionado.</p>
                     </div>
                   </div>
                   <button id="btn-go-reverse-prep" class="px-3 py-1.5 rounded-lg bg-way-50 hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold transition-colors">
@@ -574,7 +574,7 @@
 
                 <!-- Visualização rápida do Estudo Reverso já salvo para o tópico -->
                 <div id="study-prep-preview" class="p-4 rounded-2xl bg-way-50/70 border border-way-100 text-xs text-slate-600 space-y-2">
-                  Selecione uma matéria e tópico ao lado para carregar o resumo curto, o áudio e os 10 flashcards salvos.
+                  Selecione uma matéria e tópico ao lado para carregar o resumo curto, o podcast e os 10 flashcards salvos.
                 </div>
               </div>
 
@@ -721,7 +721,7 @@
             <div>
               <span class="text-[11px] font-bold uppercase tracking-wider text-way-600">Fluxo 2 · Estudo Reverso com IA</span>
               <h3 class="text-base font-bold text-way-950">Importar PDF ou Texto do Gemini Notebook para a Way</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Envie o PDF do assunto ou cole textos/guias exportados. A Gemini API gera automaticamente o Resumo Curto, o Roteiro de Áudio (TTS) e 10 Flashcards salvos na nuvem.</p>
+              <p class="text-xs text-slate-500 mt-0.5">Envie o PDF do assunto ou cole textos/guias exportados. A Gemini API gera automaticamente o Resumo Curto, o Podcast com 2 narradores e 10 Flashcards salvos na nuvem.</p>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -767,7 +767,7 @@
               <p class="text-xs text-slate-500">Requer sua Gemini API Key salva na aba <strong>Configurações</strong>.</p>
               <button id="btn-process-reverse-study" class="px-5 py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold shadow-md shadow-way-600/20 transition-all flex items-center gap-2">
                 <i data-lucide="wand-2" class="w-4 h-4"></i>
-                <span>Gerar Estudo Reverso (Resumo + Áudio + 10 Flashcards)</span>
+                <span>Gerar Estudo Reverso (Resumo + Podcast + 10 Flashcards)</span>
               </button>
             </div>
 
@@ -775,7 +775,7 @@
             <div id="rev-results-wrapper" class="hidden pt-5 border-t border-way-100 space-y-4">
               <div class="flex flex-wrap gap-2 border-b border-way-100 pb-3">
                 <button data-revtab="summary" class="rev-result-tab active px-4 py-2 rounded-xl text-xs font-semibold transition-all">1. Resumo Curto</button>
-                <button data-revtab="audio" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">2. Resumo em Áudio (TTS)</button>
+                <button data-revtab="audio" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">2. Podcast (2 Narradores)</button>
                 <button data-revtab="flashcards" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">3. 10 Flashcards</button>
               </div>
 
@@ -784,37 +784,80 @@
                 <div id="rev-summary-output" class="prose prose-sm max-w-none bg-way-50/60 border border-way-100 rounded-2xl p-5 text-slate-700 whitespace-pre-line leading-relaxed"></div>
               </div>
 
-              <!-- Painel 2: Resumo em Áudio (Web Speech API) -->
+              <!-- Painel 2: Podcast Realista com 2 Narradores (Gemini TTS + Plano B Web Speech) -->
               <div id="rev-panel-audio" class="rev-result-panel hidden space-y-4">
-                <div class="p-4 rounded-2xl bg-way-50 border border-way-200 flex flex-wrap items-center justify-between gap-3">
-                  <div class="flex items-center gap-2">
-                    <button id="btn-tts-play" class="px-4 py-2 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold flex items-center gap-1.5">
-                      <i data-lucide="play" class="w-3.5 h-3.5"></i>
-                      <span>Ouvir</span>
-                    </button>
-                    <button id="btn-tts-pause" class="px-3 py-2 rounded-xl bg-white hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold flex items-center gap-1.5">
-                      <i data-lucide="pause" class="w-3.5 h-3.5"></i>
-                      <span>Pausar</span>
-                    </button>
-                    <button id="btn-tts-stop" class="px-3 py-2 rounded-xl bg-white hover:bg-red-50 text-slate-600 hover:text-red-600 border border-slate-200 text-xs font-semibold flex items-center gap-1.5">
-                      <i data-lucide="square" class="w-3.5 h-3.5"></i>
-                      <span>Parar</span>
+                <!-- Player Principal do Podcast (Gemini TTS) -->
+                <div class="p-5 rounded-2xl bg-way-50 border border-way-200 space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-9 h-9 rounded-xl bg-way-600 text-white flex items-center justify-center shrink-0">
+                        <i data-lucide="mic" class="w-4 h-4"></i>
+                      </div>
+                      <div>
+                        <h4 class="text-sm font-bold text-way-950">Podcast Way (2 Narradores)</h4>
+                        <p id="podcast-status-text" class="text-[11px] text-slate-500">Gere o Estudo Reverso para criar o podcast em áudio.</p>
+                      </div>
+                    </div>
+
+                    <button id="btn-podcast-regenerate" type="button" class="px-3 py-1.5 rounded-xl bg-white hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                      <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                      <span>Gerar / Regerar Áudio</span>
                     </button>
                   </div>
 
-                  <div class="flex items-center gap-2">
-                    <label for="tts-rate" class="text-xs font-semibold text-slate-600">Velocidade:</label>
-                    <select id="tts-rate" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-way-200 text-way-900 outline-none">
-                      <option value="0.75">0.75x</option>
-                      <option value="1" selected>1.0x</option>
-                      <option value="1.25">1.25x</option>
-                      <option value="1.5">1.5x</option>
-                      <option value="1.75">1.75x</option>
-                      <option value="2">2.0x</option>
-                    </select>
+                  <!-- Player <audio controls> + Velocidade + Download -->
+                  <div id="podcast-player-container" class="hidden space-y-3 pt-1">
+                    <audio id="podcast-audio-player" controls class="w-full rounded-xl"></audio>
+
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-semibold text-slate-600 mr-1">Velocidade:</span>
+                        <button type="button" data-speed="1" class="podcast-speed-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-way-600 text-white transition-colors">1x</button>
+                        <button type="button" data-speed="1.25" class="podcast-speed-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-way-800 border border-way-200 hover:bg-way-100 transition-colors">1.25x</button>
+                        <button type="button" data-speed="1.5" class="podcast-speed-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-way-800 border border-way-200 hover:bg-way-100 transition-colors">1.5x</button>
+                      </div>
+
+                      <a id="btn-podcast-download" href="#" download="podcast-way.wav" class="px-3.5 py-1.5 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Baixar Podcast (.wav)</span>
+                      </a>
+                    </div>
                   </div>
                 </div>
-                <div id="rev-audio-script-output" class="bg-white border border-slate-200 rounded-2xl p-5 text-sm text-slate-700 whitespace-pre-line leading-relaxed"></div>
+
+                <!-- Plano B: Web Speech API (ativado automaticamente se a API de voz falhar) -->
+                <div id="tts-fallback-box" class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span id="tts-fallback-notice" class="text-[11px] font-semibold text-slate-500">
+                      Plano B (Voz local do navegador — Web Speech API)
+                    </span>
+                    <div class="flex items-center gap-2">
+                      <button id="btn-tts-play" type="button" class="px-3 py-1.5 rounded-lg bg-white hover:bg-way-50 text-way-800 border border-way-200 text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                        <span>Ouvir</span>
+                      </button>
+                      <button id="btn-tts-pause" type="button" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+                        <span>Pausar</span>
+                      </button>
+                      <button id="btn-tts-stop" type="button" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-red-50 text-slate-600 hover:text-red-600 border border-slate-200 text-xs font-semibold flex items-center gap-1">
+                        <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                        <span>Parar</span>
+                      </button>
+                      <select id="tts-rate" class="text-xs font-semibold px-2 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 outline-none">
+                        <option value="1" selected>1.0x</option>
+                        <option value="1.25">1.25x</option>
+                        <option value="1.5">1.5x</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Roteiro do Diálogo -->
+                <div class="space-y-1.5">
+                  <p class="text-xs font-bold text-way-900">Roteiro do Podcast (Apresentador 1 &amp; Apresentador 2)</p>
+                  <div id="rev-audio-script-output" class="bg-white border border-slate-200 rounded-2xl p-5 text-sm text-slate-700 whitespace-pre-line leading-relaxed max-h-80 overflow-y-auto"></div>
+                </div>
               </div>
 
               <!-- Painel 3: 10 Flashcards -->
@@ -883,7 +926,7 @@
               <div id="active-flashcard" class="flashcard-box min-h-[200px] p-6 rounded-3xl bg-way-50 border-2 border-way-200 flex flex-col items-center justify-center text-center cursor-pointer transition-all hover:shadow-md">
                 <span id="flashcard-side-badge" class="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-way-200 text-way-900 mb-3">Pergunta</span>
                 <p id="flashcard-text" class="text-base sm:text-lg font-semibold text-way-950 leading-relaxed">
-                  Gere flashcards na aba "Gemini Notebook & IA" para praticar aqui.
+                  Gere flashcards na aba "Gemini Notebook &amp; IA" para praticar aqui.
                 </p>
                 <span class="text-[11px] text-slate-400 mt-4">Toque para virar o cartão</span>
               </div>
@@ -979,7 +1022,7 @@
           <div id="spiritual-content" class="hidden space-y-6">
             <div class="way-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-way-50 to-white">
               <div>
-                <h3 class="text-lg font-bold text-way-950 font-serif">Espaço Espiritual & Diário de Jornada</h3>
+                <h3 class="text-lg font-bold text-way-950 font-serif">Espaço Espiritual &amp; Diário de Jornada</h3>
                 <p class="text-xs text-slate-600 mt-0.5 italic font-serif">"Entrega o teu caminho ao Senhor; confia nele, e ele o fará." — Salmos 37:5</p>
               </div>
               <button id="btn-lock-spiritual" class="px-3.5 py-2 rounded-xl bg-white hover:bg-way-50 text-way-800 border border-way-200 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
@@ -1089,7 +1132,7 @@
                     <i data-lucide="eye" class="w-4 h-4"></i>
                   </button>
                 </div>
-                <p class="text-[11px] text-slate-400 mt-1">Usada para extrair editais de concurso e gerar o Estudo Reverso (resumo, áudio e 10 flashcards).</p>
+                <p class="text-[11px] text-slate-400 mt-1">Usada para extrair editais de concurso e gerar o Estudo Reverso (resumo, podcast com 2 narradores e 10 flashcards).</p>
               </div>
 
               <div>
