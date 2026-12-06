@@ -235,24 +235,28 @@ body {
 }
 
 /* ==========================================================================
-   ABAS INTERNAS (ESTUDO REVERSO & ESPAÇO ESPIRITUAL)
+   ABAS INTERNAS (ESTUDO REVERSO, COCKPIT & ESPAÇO ESPIRITUAL)
    ========================================================================== */
 
 .rev-result-tab,
-.spiritual-subtab {
+.spiritual-subtab,
+.cockpit-tab {
   background-color: var(--way-50);
   color: #475569;
   border: 1px solid var(--way-100);
+  transition: all 0.2s ease;
 }
 
 .rev-result-tab:hover,
-.spiritual-subtab:hover {
+.spiritual-subtab:hover,
+.cockpit-tab:hover {
   background-color: var(--way-100);
   color: var(--way-900);
 }
 
 .rev-result-tab.active,
-.spiritual-subtab.active {
+.spiritual-subtab.active,
+.cockpit-tab.active {
   background-color: var(--way-600);
   color: #ffffff;
   border-color: var(--way-600);
@@ -260,7 +264,47 @@ body {
 }
 
 /* ==========================================================================
-   FLASHCARDS INTERATIVOS
+   BADGES DE FASE & DOMÍNIO (0–100)
+   ========================================================================== */
+
+.phase-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.phase-novo {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+.phase-descoberta {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.phase-consolidacao {
+  background-color: #e0f2fe;
+  color: #075985;
+}
+
+.phase-dominado {
+  background-color: var(--way-100);
+  color: var(--way-800);
+}
+
+.phase-confirmado {
+  background-color: var(--way-600);
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   FLASHCARDS INTERATIVOS & BOTÕES FSRS
    ========================================================================== */
 
 .flashcard-box {
@@ -291,6 +335,127 @@ body {
 .mini-flashcard.flipped {
   background-color: var(--way-50);
   border-color: var(--way-500);
+}
+
+.fsrs-btn {
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, filter 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fsrs-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.97);
+}
+
+.fsrs-again {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.fsrs-hard {
+  background-color: #fffbeb;
+  color: #b45309;
+  border-color: #fde68a;
+}
+
+.fsrs-good {
+  background-color: var(--way-100);
+  color: var(--way-900);
+  border-color: var(--way-300);
+}
+
+.fsrs-easy {
+  background-color: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+/* ==========================================================================
+   ESTANTE DE PDFs, FERRAMENTAS DRAW & CADERNO À MÃO LIVRE
+   ========================================================================== */
+
+.pdf-tool-btn,
+.cockpit-draw-btn {
+  background-color: #ffffff;
+  color: #475569;
+  border: 1px solid var(--way-200);
+  transition: all 0.18s ease;
+}
+
+.pdf-tool-btn:hover,
+.cockpit-draw-btn:hover {
+  background-color: var(--way-100);
+  color: var(--way-950);
+}
+
+.pdf-tool-btn.active,
+.cockpit-draw-btn.active {
+  background-color: var(--way-600);
+  color: #ffffff;
+  border-color: var(--way-600);
+  box-shadow: 0 3px 10px rgba(43, 121, 77, 0.22);
+}
+
+.way-dot-grid {
+  background-color: #ffffff;
+  background-image: radial-gradient(rgba(43, 121, 77, 0.18) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* ==========================================================================
+   MAPA MENTAL INTERATIVO (MODO REVISÃO)
+   ========================================================================== */
+
+.mindmap-node {
+  background-color: #ffffff;
+  border: 1.5px solid var(--way-200);
+  border-radius: 1rem;
+  padding: 0.9rem 1rem;
+  box-shadow: 0 4px 14px -6px rgba(26, 64, 44, 0.1);
+  transition: border-color 0.2s ease, transform 0.18s ease;
+}
+
+.mindmap-node:hover {
+  border-color: var(--way-400);
+}
+
+.mindmap-detail-masked {
+  filter: blur(6px);
+  user-select: none;
+  cursor: pointer;
+  background-color: var(--way-100);
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  transition: filter 0.2s ease, background-color 0.2s ease;
+}
+
+.mindmap-detail-masked.revealed {
+  filter: none;
+  background-color: transparent;
+}
+
+/* ==========================================================================
+   ESTATÍSTICAS (GRÁFICO SEMANAL)
+   ========================================================================== */
+
+.stats-bar-track {
+  width: 100%;
+  max-width: 44px;
+  height: 132px;
+  background-color: var(--way-50);
+  border: 1px solid var(--way-100);
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  position: relative;
+}
+
+.stats-bar-fill {
+  width: 100%;
+  border-radius: 0.5rem 0.5rem 0 0;
+  transition: height 0.45s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ==========================================================================
