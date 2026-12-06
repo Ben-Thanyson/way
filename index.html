@@ -564,7 +564,7 @@
                     <span class="w-7 h-7 rounded-full bg-way-600 text-white text-xs font-bold flex items-center justify-center">1</span>
                     <div>
                       <h4 class="text-sm font-bold text-way-950">Preparação (Antes de ler o PDF)</h4>
-                      <p class="text-xs text-slate-500">Resumo curto, podcast com 2 narradores e 10 flashcards do tópico selecionado.</p>
+                      <p class="text-xs text-slate-500">Resumo detalhado, podcast com 2 narradores e 10 flashcards do tópico selecionado.</p>
                     </div>
                   </div>
                   <button id="btn-go-reverse-prep" class="px-3 py-1.5 rounded-lg bg-way-50 hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold transition-colors">
@@ -574,7 +574,7 @@
 
                 <!-- Visualização rápida do Estudo Reverso já salvo para o tópico -->
                 <div id="study-prep-preview" class="p-4 rounded-2xl bg-way-50/70 border border-way-100 text-xs text-slate-600 space-y-2">
-                  Selecione uma matéria e tópico ao lado para carregar o resumo curto, o podcast e os 10 flashcards salvos.
+                  Selecione uma matéria e tópico ao lado para carregar o resumo detalhado, o podcast e os 10 flashcards salvos.
                 </div>
               </div>
 
@@ -721,7 +721,7 @@
             <div>
               <span class="text-[11px] font-bold uppercase tracking-wider text-way-600">Fluxo 2 · Estudo Reverso com IA</span>
               <h3 class="text-base font-bold text-way-950">Importar PDF ou Texto do Gemini Notebook para a Way</h3>
-              <p class="text-xs text-slate-500 mt-0.5">Envie o PDF do assunto ou cole textos/guias exportados. A Gemini API gera automaticamente o Resumo Curto, o Podcast com 2 narradores e 10 Flashcards salvos na nuvem.</p>
+              <p class="text-xs text-slate-500 mt-0.5">Envie o PDF do assunto ou cole textos/guias exportados. A Gemini API gera automaticamente o Resumo Detalhado, o Podcast com 2 narradores (opcional) e 10 Flashcards salvos na nuvem.</p>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -763,23 +763,35 @@
                 class="way-input w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-way-500 focus:bg-white resize-y"></textarea>
             </div>
 
-            <div class="flex items-center justify-between flex-wrap gap-3">
-              <p class="text-xs text-slate-500">Requer sua Gemini API Key salva na aba <strong>Configurações</strong>.</p>
-              <button id="btn-process-reverse-study" class="px-5 py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold shadow-md shadow-way-600/20 transition-all flex items-center gap-2">
-                <i data-lucide="wand-2" class="w-4 h-4"></i>
-                <span>Gerar Estudo Reverso (Resumo + Podcast + 10 Flashcards)</span>
-              </button>
+            <!-- Opção de Gerar Áudio do Podcast + Botão Gerar Estudo Reverso -->
+            <div class="space-y-3 pt-1">
+              <label for="rev-generate-podcast-checkbox" class="flex items-center gap-3 p-3.5 rounded-2xl bg-way-50/80 border border-way-200 hover:bg-way-100/60 transition-colors cursor-pointer select-none">
+                <input id="rev-generate-podcast-checkbox" type="checkbox" checked
+                  class="w-4 h-4 rounded accent-way-600 cursor-pointer shrink-0" />
+                <div class="flex items-center gap-2 min-w-0">
+                  <i data-lucide="mic" class="w-4 h-4 text-way-600 shrink-0"></i>
+                  <span class="text-xs sm:text-sm font-semibold text-way-950">Gerar também o áudio do Podcast</span>
+                </div>
+              </label>
+
+              <div class="flex items-center justify-between flex-wrap gap-3">
+                <p class="text-xs text-slate-500">Requer sua Gemini API Key salva na aba <strong>Configurações</strong>.</p>
+                <button id="btn-process-reverse-study" class="px-5 py-3 rounded-xl bg-way-600 hover:bg-way-700 text-white text-sm font-semibold shadow-md shadow-way-600/20 transition-all flex items-center gap-2">
+                  <i data-lucide="wand-2" class="w-4 h-4"></i>
+                  <span>Gerar Estudo Reverso (Resumo + Podcast + 10 Flashcards)</span>
+                </button>
+              </div>
             </div>
 
             <!-- Resultados Gerados / Salvos -->
             <div id="rev-results-wrapper" class="hidden pt-5 border-t border-way-100 space-y-4">
               <div class="flex flex-wrap gap-2 border-b border-way-100 pb-3">
-                <button data-revtab="summary" class="rev-result-tab active px-4 py-2 rounded-xl text-xs font-semibold transition-all">1. Resumo Curto</button>
+                <button data-revtab="summary" class="rev-result-tab active px-4 py-2 rounded-xl text-xs font-semibold transition-all">1. Resumo Detalhado</button>
                 <button data-revtab="audio" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">2. Podcast (2 Narradores)</button>
                 <button data-revtab="flashcards" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">3. 10 Flashcards</button>
               </div>
 
-              <!-- Painel 1: Resumo Curto -->
+              <!-- Painel 1: Resumo Detalhado -->
               <div id="rev-panel-summary" class="rev-result-panel">
                 <div id="rev-summary-output" class="prose prose-sm max-w-none bg-way-50/60 border border-way-100 rounded-2xl p-5 text-slate-700 whitespace-pre-line leading-relaxed"></div>
               </div>
@@ -1431,6 +1443,6 @@
   <audio id="way-audio-element" preload="metadata"></audio>
 
   <!-- Script Principal (ES Module) -->
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?=5"></script>
 </body>
 </html>
