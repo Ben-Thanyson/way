@@ -19,17 +19,37 @@ import {
   runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+import {
+  createDefaultFsrsState,
+  previewFsrsIntervals,
+  scheduleFsrsCard,
+  collectAllFlashcards,
+  getFsrsStats,
+  computeTopicMastery,
+  computeOverallMastery,
+  getAutoReviewSchedule,
+  renderAutoReviewList,
+  openTopicCockpit,
+  initCockpitModule
+} from "./way-fsrs-cockpit.js";
+
+import {
+  renderPdfShelfView,
+  renderErrorsView,
+  renderStatsView,
+  initStudioModule
+} from "./way-studio.js";
+
 // ==========================================================================
 // COLE SEU FIREBASE CONFIG AQUI
 // ==========================================================================
 const firebaseConfig = {
-  apiKey: "AIzaSyDL4wOzofQM2KTyQ6FxK48Han2KWY1cljE",
-  authDomain: "way-estudos.firebaseapp.com",
-  projectId: "way-estudos",
-  storageBucket: "way-estudos.firebasestorage.app",
-  messagingSenderId: "817802833930",
-  appId: "1:817802833930:web:07968ca736d2110c332ff3",
-  measurementId: "G-QSXH4THL1E"
+  apiKey: "SUA_FIREBASE_API_KEY",
+  authDomain: "SEU_PROJETO.firebaseapp.com",
+  projectId: "SEU_PROJETO",
+  storageBucket: "SEU_PROJETO.appspot.com",
+  messagingSenderId: "SEU_SENDER_ID",
+  appId: "SEU_APP_ID"
 };
 
 // ==========================================================================
@@ -91,10 +111,10 @@ const ENEM_DEFAULT_SUBJECTS = [
     name: "Linguagens, Códigos e suas Tecnologias",
     notebookUrl: "",
     topics: [
-      { id: "t_ling_1", name: "Interpretação de Textos e Gêneros Textuais", studiedCount: 0, reverseStudy: null },
-      { id: "t_ling_2", name: "Funções da Linguagem e Figuras de Linguagem", studiedCount: 0, reverseStudy: null },
-      { id: "t_ling_3", name: "Literatura Brasileira (Escolas Literárias)", studiedCount: 0, reverseStudy: null },
-      { id: "t_ling_4", name: "Variação Linguística e Norma Culta", studiedCount: 0, reverseStudy: null }
+      { id: "t_ling_1", name: "Interpretação de Textos e Gêneros Textuais", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_ling_2", name: "Funções da Linguagem e Figuras de Linguagem", relevance: "media", studiedCount: 0, reverseStudy: null },
+      { id: "t_ling_3", name: "Literatura Brasileira (Escolas Literárias)", relevance: "media", studiedCount: 0, reverseStudy: null },
+      { id: "t_ling_4", name: "Variação Linguística e Norma Culta", relevance: "media", studiedCount: 0, reverseStudy: null }
     ]
   },
   {
@@ -102,10 +122,10 @@ const ENEM_DEFAULT_SUBJECTS = [
     name: "Ciências Humanas e suas Tecnologias",
     notebookUrl: "",
     topics: [
-      { id: "t_hum_1", name: "História do Brasil (Colônia, Império e República)", studiedCount: 0, reverseStudy: null },
-      { id: "t_hum_2", name: "História Geral e Geopolítica Contemporânea", studiedCount: 0, reverseStudy: null },
-      { id: "t_hum_3", name: "Geografia Física, Agrária e Urbana", studiedCount: 0, reverseStudy: null },
-      { id: "t_hum_4", name: "Filosofia e Sociologia (Cidadania e Cultura)", studiedCount: 0, reverseStudy: null }
+      { id: "t_hum_1", name: "História do Brasil (Colônia, Império e República)", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_hum_2", name: "História Geral e Geopolítica Contemporânea", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_hum_3", name: "Geografia Física, Agrária e Urbana", relevance: "media", studiedCount: 0, reverseStudy: null },
+      { id: "t_hum_4", name: "Filosofia e Sociologia (Cidadania e Cultura)", relevance: "media", studiedCount: 0, reverseStudy: null }
     ]
   },
   {
@@ -113,9 +133,9 @@ const ENEM_DEFAULT_SUBJECTS = [
     name: "Ciências da Natureza e suas Tecnologias",
     notebookUrl: "",
     topics: [
-      { id: "t_nat_1", name: "Biologia: Ecologia, Genética e Fisiologia", studiedCount: 0, reverseStudy: null },
-      { id: "t_nat_2", name: "Química: Estequiometria, Orgânica e Físico-Química", studiedCount: 0, reverseStudy: null },
-      { id: "t_nat_3", name: "Física: Mecânica, Termologia e Eletricidade", studiedCount: 0, reverseStudy: null }
+      { id: "t_nat_1", name: "Biologia: Ecologia, Genética e Fisiologia", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_nat_2", name: "Química: Estequiometria, Orgânica e Físico-Química", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_nat_3", name: "Física: Mecânica, Termologia e Eletricidade", relevance: "alta", studiedCount: 0, reverseStudy: null }
     ]
   },
   {
@@ -123,10 +143,10 @@ const ENEM_DEFAULT_SUBJECTS = [
     name: "Matemática e suas Tecnologias",
     notebookUrl: "",
     topics: [
-      { id: "t_mat_1", name: "Razão, Proporção, Porcentagem e Regra de Três", studiedCount: 0, reverseStudy: null },
-      { id: "t_mat_2", name: "Funções (1º grau, 2º grau, Exponencial e Logarítmica)", studiedCount: 0, reverseStudy: null },
-      { id: "t_mat_3", name: "Geometria Plana e Espacial", studiedCount: 0, reverseStudy: null },
-      { id: "t_mat_4", name: "Estatística, Análise Combinatória e Probabilidade", studiedCount: 0, reverseStudy: null }
+      { id: "t_mat_1", name: "Razão, Proporção, Porcentagem e Regra de Três", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_mat_2", name: "Funções (1º grau, 2º grau, Exponencial e Logarítmica)", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_mat_3", name: "Geometria Plana e Espacial", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_mat_4", name: "Estatística, Análise Combinatória e Probabilidade", relevance: "alta", studiedCount: 0, reverseStudy: null }
     ]
   },
   {
@@ -134,8 +154,8 @@ const ENEM_DEFAULT_SUBJECTS = [
     name: "Redação",
     notebookUrl: "",
     topics: [
-      { id: "t_red_1", name: "Estrutura Dissertativo-Argumentativa (5 Competências)", studiedCount: 0, reverseStudy: null },
-      { id: "t_red_2", name: "Repertório Sociocultural e Proposta de Intervenção", studiedCount: 0, reverseStudy: null }
+      { id: "t_red_1", name: "Estrutura Dissertativo-Argumentativa (5 Competências)", relevance: "alta", studiedCount: 0, reverseStudy: null },
+      { id: "t_red_2", name: "Repertório Sociocultural e Proposta de Intervenção", relevance: "alta", studiedCount: 0, reverseStudy: null }
     ]
   }
 ];
@@ -242,7 +262,6 @@ const state = {
   extractedEdital: null,
   spiritualUnlocked: false,
 
-  // Podcast (Gemini TTS) + Plano B (Web Speech API)
   podcast: {
     currentObjectUrl: null,
     currentTopicKey: null,
@@ -253,7 +272,6 @@ const state = {
     utterance: null
   },
 
-  // Player de Música Local + Cache de Podcasts (IndexedDB)
   audio: {
     db: null,
     tracks: [],
@@ -312,7 +330,6 @@ function escapeHTML(str = "") {
     .replaceAll("'", "&#39;");
 }
 
-// Renderiza Markdown do Resumo Detalhado de forma segura (XSS-safe)
 function formatSummaryHTML(rawText = "") {
   const safe = escapeHTML(rawText).replace(/\r\n/g, "\n");
   return safe
@@ -446,6 +463,7 @@ function createInitialUserData(name, email, modality) {
     subjects,
     reviewQueue: [],
     questionLogs: [],
+    errorNotebook: [],
     achievements: [],
     spiritualPasswordHash: "",
     meditations: [],
@@ -481,6 +499,7 @@ async function loadUserData(uid) {
       subjects: Array.isArray(data.subjects) ? data.subjects : [],
       reviewQueue: Array.isArray(data.reviewQueue) ? data.reviewQueue : [],
       questionLogs: Array.isArray(data.questionLogs) ? data.questionLogs : [],
+      errorNotebook: Array.isArray(data.errorNotebook) ? data.errorNotebook : [],
       achievements: Array.isArray(data.achievements) ? data.achievements : [],
       meditations: Array.isArray(data.meditations) ? data.meditations : [],
       journal: Array.isArray(data.journal) ? data.journal : []
@@ -711,11 +730,14 @@ function mapFirebaseAuthError(code) {
 // NAVEGAÇÃO ENTRE VIEWS
 // ==========================================================================
 const VIEW_TITLES = {
-  dashboard: "Painel Principal",
+  dashboard: "Painel & Hoje",
   study: "Estudo & Blocos 3:1",
-  subjects: "Matérias & Tópicos",
+  subjects: "Edital & Cockpit",
   notebook: "Gemini Notebook & IA",
-  reviews: "Revisões & Flashcards",
+  "pdf-shelf": "Estante de PDFs & Draw",
+  reviews: "Revisões Auto & FSRS",
+  errors: "Caderno de Erros",
+  stats: "Estatísticas",
   achievements: "Conquistas da Jornada",
   spiritual: "Espaço Espiritual & Diário",
   settings: "Configurações"
@@ -741,7 +763,10 @@ function navigateTo(viewName) {
   if (viewName === "study") renderStudyView();
   if (viewName === "subjects") renderSubjectsView();
   if (viewName === "notebook") renderNotebookView();
+  if (viewName === "pdf-shelf") renderPdfShelfView();
   if (viewName === "reviews") renderReviewsView();
+  if (viewName === "errors") renderErrorsView();
+  if (viewName === "stats") renderStatsView();
   if (viewName === "achievements") renderAchievementsView();
   if (viewName === "spiritual") renderSpiritualView();
   if (viewName === "settings") renderSettingsView();
@@ -770,6 +795,17 @@ function setupNavigation() {
 
   $("btn-dash-go-study")?.addEventListener("click", () => navigateTo("study"));
   $("header-mini-timer")?.addEventListener("click", () => navigateTo("study"));
+  $("btn-study-open-pdf-shelf")?.addEventListener("click", () => navigateTo("pdf-shelf"));
+  $("btn-study-go-errors")?.addEventListener("click", () => {
+    const sId = $("study-subject-select")?.value;
+    const tId = $("study-topic-select")?.value;
+    navigateTo("errors");
+    if (sId && $("err-subject-select")) {
+      $("err-subject-select").value = sId;
+      $("err-subject-select").dispatchEvent(new Event("change"));
+      if (tId && $("err-topic-select")) $("err-topic-select").value = tId;
+    }
+  });
 }
 
 // ==========================================================================
@@ -829,32 +865,8 @@ function getSubjectPerformanceList() {
     .sort((a, b) => a.accuracy - b.accuracy);
 }
 
-function getAllFlashcards(filterSubjectId = "all") {
-  const subjects = state.userData?.subjects || [];
-  const list = [];
-
-  subjects.forEach((subj) => {
-    if (filterSubjectId !== "all" && subj.id !== filterSubjectId) return;
-    (subj.topics || []).forEach((topic) => {
-      const fcs = topic.reverseStudy?.flashcards || [];
-      fcs.forEach((fc) => {
-        list.push({
-          subjectId: subj.id,
-          subjectName: subj.name,
-          topicId: topic.id,
-          topicName: topic.name,
-          q: fc.q,
-          a: fc.a
-        });
-      });
-    });
-  });
-
-  return list;
-}
-
 // ==========================================================================
-// RENDERIZAÇÃO: SIDEBAR, HEADER E DASHBOARD
+// RENDERIZAÇÃO: SIDEBAR, HEADER E DASHBOARD ("HOJE")
 // ==========================================================================
 function renderShellMeta() {
   if (!state.userData) return;
@@ -872,6 +884,29 @@ function renderShellMeta() {
 
   const { currentStreak } = calculateStreak(stats.dailyMinutes || {});
   $("sidebar-streak").textContent = currentStreak;
+
+  // Badges de FSRS vencidos e Caderno de Erros pendentes na sidebar
+  const fsrsStats = getFsrsStats(state.userData);
+  const fsrsBadge = $("sidebar-fsrs-due");
+  if (fsrsBadge) {
+    if (fsrsStats.dueToday > 0) {
+      fsrsBadge.textContent = fsrsStats.dueToday;
+      fsrsBadge.classList.remove("hidden");
+    } else {
+      fsrsBadge.classList.add("hidden");
+    }
+  }
+
+  const pendingErrors = (state.userData.errorNotebook || []).filter((e) => !e.resolved).length;
+  const errBadge = $("sidebar-errors-pending");
+  if (errBadge) {
+    if (pendingErrors > 0) {
+      errBadge.textContent = pendingErrors;
+      errBadge.classList.remove("hidden");
+    } else {
+      errBadge.classList.add("hidden");
+    }
+  }
 
   const driveHeader = $("header-drive-link");
   if (settings.driveFolderUrl) {
@@ -895,6 +930,11 @@ function renderDashboard() {
   const todayMinutes = Math.floor(stats.dailyMinutes?.[getTodayKey()] || 0);
   const goalPct = Math.min(100, Math.round((todayMinutes / DAILY_GOAL_MINUTES) * 100));
   const { currentStreak } = calculateStreak(stats.dailyMinutes || {});
+  const overallMastery = computeOverallMastery(state.userData);
+  const fsrsStats = getFsrsStats(state.userData);
+  const autoReviews = getAutoReviewSchedule(state.userData);
+  const dueAutoReviews = autoReviews.filter((r) => r.isDue);
+  const pendingErrors = (state.userData.errorNotebook || []).filter((e) => !e.resolved);
 
   $("dash-modality-banner").textContent = `Jornada Way · ${MODALITY_LABELS[profile.modality] || "Estudos"}`;
   $("dash-greeting").textContent = `Paz e foco, ${profile.name.split(" ")[0]}!`;
@@ -918,8 +958,68 @@ function renderDashboard() {
   $("dash-cycle-caption").textContent =
     step < 3
       ? `Próximo: Bloco ${step + 1} (Conteúdo Novo)`
-      : "Próximo: Bloco 4 (Revisão Sequencial ou Direcionada)";
+      : "Próximo: Bloco 4 (Revisão Sequencial ou Automática)";
 
+  const totalQ = stats.totalQuestions || 0;
+  const totalC = stats.totalCorrect || 0;
+  $("dash-accuracy-rate").textContent = totalQ > 0 ? `${Math.round((totalC / totalQ) * 100)}%` : "--%";
+  $("dash-questions-summary").textContent = `${totalQ} questões registradas (${totalC} acertos)`;
+  $("dash-achievements-count").textContent = `${achievements.length} / ${ACHIEVEMENTS_CATALOG.length}`;
+  $("dash-mastery-avg").textContent = `Domínio médio do edital: ${overallMastery.averageScore}/100`;
+
+  // Central "Sua Rota de Hoje"
+  const routeBox = $("dash-today-route-box");
+  if (routeBox) {
+    const topDue = dueAutoReviews[0] || autoReviews[0] || null;
+    routeBox.innerHTML = `
+      <div class="p-4 rounded-2xl bg-way-50/80 border border-way-100 flex flex-col justify-between gap-2.5">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-way-700">Revisão Automática (%)</span>
+          <p class="text-sm font-bold text-way-950 mt-1">
+            ${dueAutoReviews.length > 0 ? `${dueAutoReviews.length} tópico(s) vencidos hoje` : "Nenhuma revisão vencida"}
+          </p>
+          <p class="text-xs text-slate-500 mt-0.5 truncate">
+            ${topDue ? `Prioridade: ${escapeHTML(topDue.topicName)} (${topDue.accuracy}%)` : "Registre questões para ativar o agendamento."}
+          </p>
+        </div>
+        <button type="button" data-route-go="reviews" class="w-full py-2 rounded-xl bg-white hover:bg-way-100 text-way-800 border border-way-200 text-xs font-semibold">
+          Abrir Revisões
+        </button>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex flex-col justify-between gap-2.5">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Flashcards FSRS</span>
+          <p class="text-sm font-bold text-way-950 mt-1">${fsrsStats.dueToday} cards para revisar hoje</p>
+          <p class="text-xs text-slate-600 mt-0.5">
+            ${fsrsStats.retentionRate !== null ? `Retenção atual: ${fsrsStats.retentionRate}%` : `Total no baralho: ${fsrsStats.totalCards} cards`}
+          </p>
+        </div>
+        <button type="button" data-route-go="reviews" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">
+          Praticar FSRS
+        </button>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-red-50/60 border border-red-200/70 flex flex-col justify-between gap-2.5">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-red-700">Caderno de Erros</span>
+          <p class="text-sm font-bold text-way-950 mt-1">${pendingErrors.length} erro(s) pendente(s)</p>
+          <p class="text-xs text-slate-600 mt-0.5 truncate">
+            ${pendingErrors[0] ? `${escapeHTML(pendingErrors[0].subjectName)}: ${escapeHTML(pendingErrors[0].question)}` : "Tudo limpo! Nenhum erro pendente."}
+          </p>
+        </div>
+        <button type="button" data-route-go="errors" class="w-full py-2 rounded-xl bg-white hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold">
+          Revisar Erros
+        </button>
+      </div>
+    `;
+
+    routeBox.querySelectorAll("button[data-route-go]").forEach((btn) => {
+      btn.addEventListener("click", () => navigateTo(btn.dataset.routeGo));
+    });
+  }
+
+  // Próximo passo
   const nextStepBody = $("dash-next-step-body");
   if (step < 3) {
     nextStepBody.innerHTML = `
@@ -930,8 +1030,10 @@ function renderDashboard() {
     const nextQueue = state.userData.reviewQueue?.[0];
     const perf = getSubjectPerformanceList();
     const weakest = perf[0];
-    let suggestion = "Faça sua revisão por questões externas e flashcards.";
-    if (nextQueue) {
+    let suggestion = "Faça sua revisão por questões externas, Caderno de Erros e flashcards FSRS.";
+    if (dueAutoReviews[0]) {
+      suggestion = `Revisão automática vencida: <strong>${escapeHTML(dueAutoReviews[0].subjectName)} — ${escapeHTML(dueAutoReviews[0].topicName)}</strong> (${dueAutoReviews[0].accuracy}%).`;
+    } else if (nextQueue) {
       const s = state.userData.subjects.find((x) => x.id === nextQueue.subjectId);
       const t = s?.topics?.find((x) => x.id === nextQueue.topicId);
       if (s && t) {
@@ -946,12 +1048,6 @@ function renderDashboard() {
       <p class="text-sm text-slate-700">${suggestion}</p>
     `;
   }
-
-  const totalQ = stats.totalQuestions || 0;
-  const totalC = stats.totalCorrect || 0;
-  $("dash-accuracy-rate").textContent = totalQ > 0 ? `${Math.round((totalC / totalQ) * 100)}%` : "--%";
-  $("dash-questions-summary").textContent = `${totalQ} questões registradas (${totalC} acertos)`;
-  $("dash-achievements-count").textContent = `${achievements.length} / ${ACHIEVEMENTS_CATALOG.length}`;
 
   const driveStatus = $("dash-drive-status");
   if (settings.driveFolderUrl) {
@@ -971,23 +1067,19 @@ function renderDashboard() {
   if (perfList.length === 0) {
     diagContainer.innerHTML = `
       <div class="text-center py-10 text-slate-400 text-sm">
-        Registre questões resolvidas na aba <strong>Estudo & Blocos 3:1</strong> para ver seu diagnóstico de dificuldade.
+        Registre questões resolvidas na aba <strong>Estudo &amp; Blocos 3:1</strong> para ver seu diagnóstico de dificuldade.
       </div>`;
   } else {
     diagContainer.innerHTML = perfList
       .map((item) => {
         const isWeak = item.accuracy < 60;
         const isMedium = item.accuracy >= 60 && item.accuracy < 80;
-        const barColor = isWeak
-          ? "bg-red-500"
-          : isMedium
-          ? "bg-amber-500"
-          : "bg-way-600";
+        const barColor = isWeak ? "bg-red-500" : isMedium ? "bg-amber-500" : "bg-way-600";
         const badge = isWeak
-          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Prioridade de Revisão</span>`
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700">Crítico (24h)</span>`
           : isMedium
-          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Em Evolução</span>`
-          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-way-100 text-way-800">Dominando</span>`;
+          ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Atenção (3d)</span>`
+          : `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-way-100 text-way-800">Dominando (7d)</span>`;
 
         return `
           <div class="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-100 space-y-2">
@@ -1124,9 +1216,13 @@ function renderStudyPrepPreview() {
 
   if (!topic.reverseStudy) {
     preview.innerHTML = `
-      <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
         <span>Ainda não há Estudo Reverso salvo para <strong>${escapeHTML(topic.name)}</strong>.</span>
+        <button type="button" id="btn-quick-open-cockpit" class="px-2.5 py-1 rounded-lg bg-white border border-way-200 text-way-800 text-[11px] font-semibold hover:bg-way-100">
+          Abrir Cockpit do Tópico
+        </button>
       </div>`;
+    $("btn-quick-open-cockpit")?.addEventListener("click", () => openTopicCockpit(sId, tId));
     return;
   }
 
@@ -1135,7 +1231,10 @@ function renderStudyPrepPreview() {
     <div class="space-y-2.5">
       <div class="flex items-center justify-between flex-wrap gap-2">
         <span class="font-bold text-way-900">Estudo Reverso pronto · ${rs.flashcards?.length || 0} flashcards</span>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="btn-quick-open-cockpit" class="px-2.5 py-1 rounded-lg bg-white border border-way-200 text-way-800 text-[11px] font-semibold hover:bg-way-100">
+            Cockpit
+          </button>
           ${
             rs.audioScript
               ? `<button type="button" id="btn-quick-open-podcast" class="px-2.5 py-1 rounded-lg bg-way-600 text-white text-[11px] font-semibold hover:bg-way-700">
@@ -1144,7 +1243,7 @@ function renderStudyPrepPreview() {
               : ""
           }
           <button type="button" id="btn-quick-open-fc" class="px-2.5 py-1 rounded-lg bg-white border border-way-200 text-way-800 text-[11px] font-semibold hover:bg-way-100">
-            Abrir Flashcards
+            Flashcards FSRS
           </button>
         </div>
       </div>
@@ -1154,6 +1253,7 @@ function renderStudyPrepPreview() {
     </div>
   `;
 
+  $("btn-quick-open-cockpit")?.addEventListener("click", () => openTopicCockpit(sId, tId));
   $("btn-quick-open-podcast")?.addEventListener("click", () => {
     navigateTo("notebook");
     $("rev-subject-select").value = sId;
@@ -1256,6 +1356,7 @@ async function finishStudyBlock() {
     if (topic) {
       topic.studiedCount = (topic.studiedCount || 0) + 1;
       topic.lastStudiedAt = new Date().toISOString();
+      if (isReview) topic.lastAutoReviewAt = new Date().toISOString();
     }
 
     if (!isReview) {
@@ -1370,12 +1471,15 @@ function setupStudyEvents() {
 
     await checkAndUnlockAchievements();
     await saveUserData();
-    showToast(`Registrado: ${correct}/${total} acertos (${pct}%) em ${subj?.name}.`, "success");
+    renderShellMeta();
+
+    const nextRevLabel = pct < 60 ? "Revisão automática agendada para 24h" : pct < 80 ? "Revisão automática em 3 dias" : "Revisão de manutenção em 7 dias";
+    showToast(`Registrado: ${correct}/${total} (${pct}%). ${nextRevLabel}!`, "success", 5000);
   });
 }
 
 // ==========================================================================
-// VIEW 3: MATÉRIAS & TÓPICOS (+ EXTRAÇÃO DE EDITAL VIA PDF.JS & GEMINI API)
+// VIEW 3: ÁRVORE DO EDITAL, SCORE DE DOMÍNIO (0-100), FASES & COCKPIT
 // ==========================================================================
 function renderSubjectsView() {
   if (!state.userData) return;
@@ -1403,28 +1507,53 @@ function renderSubjectsView() {
   grid.innerHTML = subjects
     .map((subj) => {
       const topics = subj.topics || [];
+      const subjectScoreAvg =
+        topics.length > 0
+          ? Math.round(
+              topics.reduce((acc, t) => acc + computeTopicMastery(state.userData, subj.id, t).score, 0) /
+                topics.length
+            )
+          : 0;
+
       const topicsHtml =
         topics.length === 0
           ? `<p class="text-xs text-slate-400 italic py-2">Nenhum tópico cadastrado nesta matéria.</p>`
           : topics
               .map((t) => {
-                const hasReverse = Boolean(t.reverseStudy);
+                const m = computeTopicMastery(state.userData, subj.id, t);
+                const relBadge =
+                  t.relevance === "alta"
+                    ? `<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-red-50 text-red-700">Alta</span>`
+                    : t.relevance === "baixa"
+                    ? `<span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">Baixa</span>`
+                    : "";
+
                 return `
-                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-way-50/70 border border-way-100 group">
-                    <div class="min-w-0 flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full ${hasReverse ? "bg-way-600" : "bg-slate-300"} shrink-0" title="${hasReverse ? "Estudo Reverso salvo" : "Sem Estudo Reverso"}"></span>
-                      <span class="text-xs font-medium text-slate-700 truncate">${escapeHTML(t.name)}</span>
+                  <div class="p-2.5 rounded-xl bg-way-50/70 border border-way-100 hover:border-way-300 transition-colors space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <button type="button" data-action="open-cockpit" data-sid="${subj.id}" data-tid="${t.id}" class="min-w-0 flex items-center gap-2 text-left flex-1 group">
+                        <span class="phase-badge ${m.phaseClass} shrink-0">${m.phase}</span>
+                        <span class="text-xs font-semibold text-way-950 group-hover:text-way-700 truncate">${escapeHTML(t.name)}</span>
+                        ${relBadge}
+                      </button>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <span class="text-[11px] font-extrabold text-way-800 mr-1" title="Score de Domínio (0–100)">${m.score}/100</span>
+                        <button data-action="open-cockpit" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-way-700 hover:bg-way-200/70" title="Abrir Cockpit (Subtópicos, Caneta e Mapa Mental)">
+                          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button data-action="send-topic-nb" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-way-700 hover:bg-way-200/70" title="Enviar para Gemini Notebook">
+                          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button data-action="edit-topic" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-white hover:text-way-800" title="Renomear tópico">
+                          <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button data-action="delete-topic" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" title="Excluir tópico">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
                     </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button data-action="send-topic-nb" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-way-700 hover:bg-way-200/70" title="Abrir / Enviar tópico para o Gemini Notebook">
-                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
-                      </button>
-                      <button data-action="edit-topic" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-slate-500 hover:bg-white hover:text-way-800" title="Renomear tópico">
-                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                      </button>
-                      <button data-action="delete-topic" data-sid="${subj.id}" data-tid="${t.id}" class="p-1.5 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" title="Excluir tópico">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                      </button>
+                    <div class="w-full h-1.5 bg-way-100 rounded-full overflow-hidden">
+                      <div class="h-full bg-way-600 rounded-full" style="width: ${m.score}%"></div>
                     </div>
                   </div>
                 `;
@@ -1443,7 +1572,10 @@ function renderSubjectsView() {
           <div class="space-y-3">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <h4 class="text-base font-bold text-way-950 truncate">${escapeHTML(subj.name)}</h4>
+                <div class="flex items-center gap-2">
+                  <h4 class="text-base font-bold text-way-950 truncate">${escapeHTML(subj.name)}</h4>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-way-100 text-way-800 shrink-0">${subjectScoreAvg}/100</span>
+                </div>
                 <div class="mt-0.5">${nbLinkHtml}</div>
               </div>
               <div class="flex items-center gap-1 shrink-0">
@@ -1456,7 +1588,7 @@ function renderSubjectsView() {
               </div>
             </div>
 
-            <div class="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+            <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
               ${topicsHtml}
             </div>
           </div>
@@ -1498,6 +1630,9 @@ function openTopicModal(subjectId, topic = null) {
   $("topic-edit-id").value = topic ? topic.id : "";
   $("topic-modal-title").textContent = topic ? "Editar Tópico" : "Novo Tópico";
   $("topic-name-input").value = topic ? topic.name : "";
+  if ($("topic-relevance-input")) {
+    $("topic-relevance-input").value = topic ? topic.relevance || "media" : "media";
+  }
   $("topic-modal").classList.remove("hidden");
   $("topic-modal").classList.add("flex");
 }
@@ -1545,6 +1680,7 @@ function setupSubjectsEvents() {
     const sId = $("topic-subject-id").value;
     const editId = $("topic-edit-id").value;
     const name = $("topic-name-input").value.trim();
+    const relevance = $("topic-relevance-input")?.value || "media";
     if (!name) return;
 
     const subj = state.userData.subjects.find((s) => s.id === sId);
@@ -1552,13 +1688,19 @@ function setupSubjectsEvents() {
 
     if (editId) {
       const topic = subj.topics.find((t) => t.id === editId);
-      if (topic) topic.name = name;
+      if (topic) {
+        topic.name = name;
+        topic.relevance = relevance;
+      }
     } else {
       subj.topics.push({
         id: generateId("topic"),
         name,
+        relevance,
         studiedCount: 0,
-        reverseStudy: null
+        reverseStudy: null,
+        subtopics: [],
+        mindmap: []
       });
     }
 
@@ -1578,7 +1720,9 @@ function setupSubjectsEvents() {
     const subj = state.userData.subjects.find((s) => s.id === sId);
     if (!subj) return;
 
-    if (action === "edit-subject") {
+    if (action === "open-cockpit") {
+      openTopicCockpit(sId, tId);
+    } else if (action === "edit-subject") {
       openSubjectModal(subj);
     } else if (action === "delete-subject") {
       if (!confirm(`Excluir a matéria "${subj.name}" e todos os seus tópicos?`)) return;
@@ -1715,8 +1859,11 @@ ${rawText.slice(0, 28000)}`;
         topics: (item.topics || []).map((tName) => ({
           id: generateId("topic"),
           name: String(tName),
+          relevance: "media",
           studiedCount: 0,
-          reverseStudy: null
+          reverseStudy: null,
+          subtopics: [],
+          mindmap: []
         }))
       });
     });
@@ -1750,7 +1897,6 @@ async function extractTextFromPDF(file) {
   return fullText.trim();
 }
 
-// --- Chamada de Texto (gemini-3.5-flash-lite — suporta Markdown puro ou JSON) ---
 async function callGeminiAPI(prompt, apiKey, { responseMimeType = "application/json", temperature = 0.45, maxOutputTokens = 8192 } = {}) {
   const url = `${GEMINI_TEXT_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
 
@@ -1851,7 +1997,7 @@ async function callGeminiJSON(prompt, apiKey) {
   }
 }
 
-// --- Parser de Diálogo para Multi-Speaker Parts (speech_metadata.speaker) ---
+// --- Multi-Speaker TTS (gemini-3.8-flash-tts em 3 blocos) ---
 function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
   const normalized = String(dialogueScript)
     .replace(/\r\n/g, "\n")
@@ -1882,9 +2028,7 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
       } else {
         parts.push({
           text: speechText,
-          speech_metadata: {
-            speaker: currentSpeaker
-          }
+          speech_metadata: { speaker: currentSpeaker }
         });
       }
     } else if (foundExplicitSpeaker) {
@@ -1894,9 +2038,7 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
       } else {
         parts.push({
           text: line,
-          speech_metadata: {
-            speaker: currentSpeaker
-          }
+          speech_metadata: { speaker: currentSpeaker }
         });
       }
     }
@@ -1905,27 +2047,19 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
   if (parts.length === 0 && lines.length > 0) {
     lines.forEach((line, idx) => {
       const speaker = idx % 2 === 0 ? PODCAST_SPEAKER_1 : PODCAST_SPEAKER_2;
-      parts.push({
-        text: line,
-        speech_metadata: {
-          speaker
-        }
-      });
+      parts.push({ text: line, speech_metadata: { speaker } });
     });
   }
 
   return parts;
 }
 
-// Divide as falas em 3 blocos equilibrados (8 a 10 falas por bloco)
 function splitPartsIntoBlocks(parts, targetBlocks = 3, maxPartsPerBlock = 10) {
   if (parts.length <= 1) return [parts];
-
   const blockCount = Math.max(
     Math.min(targetBlocks, parts.length),
     Math.ceil(parts.length / maxPartsPerBlock)
   );
-
   const blocks = [];
   const baseSize = Math.floor(parts.length / blockCount);
   let remainder = parts.length % blockCount;
@@ -1937,18 +2071,14 @@ function splitPartsIntoBlocks(parts, targetBlocks = 3, maxPartsPerBlock = 10) {
     blocks.push(parts.slice(start, start + size));
     start += size;
   }
-
   return blocks.filter((b) => b.length > 0);
 }
 
-// --- Utilitários de PCM/WAV e Concatenação Contínua ---
 function base64ToUint8Array(base64) {
   const binaryString = atob(base64);
   const len = binaryString.length;
   const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
+  for (let i = 0; i < len; i++) bytes[i] = binaryString.charCodeAt(i);
   return bytes;
 }
 
@@ -1959,9 +2089,7 @@ function pcmToWavBlob(pcmBytes, sampleRate = 24000, numChannels = 1, bitsPerSamp
   const view = new DataView(buffer);
 
   const writeStr = (offset, str) => {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
   };
 
   writeStr(0, "RIFF");
@@ -2001,12 +2129,7 @@ function extractPcmFromInlineAudio(base64Data, mimeType = "audio/wav") {
 
     let offset = 12;
     while (offset + 8 <= bytes.length) {
-      const chunkId = String.fromCharCode(
-        bytes[offset],
-        bytes[offset + 1],
-        bytes[offset + 2],
-        bytes[offset + 3]
-      );
+      const chunkId = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
       const chunkSize = view.getUint32(offset + 4, true);
 
       if (chunkId === "fmt " && offset + 24 <= bytes.length) {
@@ -2018,32 +2141,19 @@ function extractPcmFromInlineAudio(base64Data, mimeType = "audio/wav") {
         dataSize = Math.min(chunkSize, bytes.length - dataOffset);
         break;
       }
-
       offset += 8 + chunkSize + (chunkSize % 2);
     }
 
-    return {
-      pcm: bytes.subarray(dataOffset, dataOffset + dataSize),
-      sampleRate,
-      numChannels,
-      bitsPerSample
-    };
+    return { pcm: bytes.subarray(dataOffset, dataOffset + dataSize), sampleRate, numChannels, bitsPerSample };
   }
 
   const rateMatch = mimeType.match(/rate=(\d+)/i);
   const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
-  return {
-    pcm: bytes,
-    sampleRate,
-    numChannels: 1,
-    bitsPerSample: 16
-  };
+  return { pcm: bytes, sampleRate, numChannels: 1, bitsPerSample: 16 };
 }
 
 function concatenatePcmChunksToWavBlob(chunks) {
-  if (!chunks.length) {
-    throw new Error("Nenhum bloco de áudio foi retornado pela API.");
-  }
+  if (!chunks.length) throw new Error("Nenhum bloco de áudio foi retornado pela API.");
 
   const { sampleRate, numChannels, bitsPerSample } = chunks[0];
   const bytesPerSample = Math.max(1, bitsPerSample / 8);
@@ -2053,9 +2163,7 @@ function concatenatePcmChunksToWavBlob(chunks) {
   let totalLength = 0;
   chunks.forEach((c, idx) => {
     totalLength += c.pcm.length;
-    if (idx < chunks.length - 1) {
-      totalLength += silenceBytesLength;
-    }
+    if (idx < chunks.length - 1) totalLength += silenceBytesLength;
   });
 
   const mergedPcm = new Uint8Array(totalLength);
@@ -2063,15 +2171,12 @@ function concatenatePcmChunksToWavBlob(chunks) {
   chunks.forEach((c, idx) => {
     mergedPcm.set(c.pcm, writeOffset);
     writeOffset += c.pcm.length;
-    if (idx < chunks.length - 1) {
-      writeOffset += silenceBytesLength;
-    }
+    if (idx < chunks.length - 1) writeOffset += silenceBytesLength;
   });
 
   return pcmToWavBlob(mergedPcm, sampleRate, numChannels, bitsPerSample);
 }
 
-// --- Chamada de 1 bloco ao gemini-3.8-flash-tts ---
 async function requestTtsBlock(blockParts, apiKey, blockIndex, totalBlocks) {
   const url = `${GEMINI_TTS_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
 
@@ -2081,33 +2186,14 @@ async function requestTtsBlock(blockParts, apiKey, blockIndex, totalBlocks) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: blockParts
-          }
-        ],
+        contents: [{ role: "user", parts: blockParts }],
         generationConfig: {
           responseModalities: ["AUDIO"],
           speechConfig: {
             multiSpeakerVoiceConfig: {
               speakerVoiceConfigs: [
-                {
-                  speaker: PODCAST_SPEAKER_1,
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: "Kore"
-                    }
-                  }
-                },
-                {
-                  speaker: PODCAST_SPEAKER_2,
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: "Puck"
-                    }
-                  }
-                }
+                { speaker: PODCAST_SPEAKER_1, voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } },
+                { speaker: PODCAST_SPEAKER_2, voiceConfig: { prebuiltVoiceConfig: { voiceName: "Puck" } } }
               ]
             }
           }
@@ -2141,14 +2227,11 @@ async function requestTtsBlock(blockParts, apiKey, blockIndex, totalBlocks) {
     throw new Error(`A API de voz não retornou áudio na parte ${blockIndex}/${totalBlocks} (inlineData ausente).`);
   }
 
-  const { data: base64Audio, mimeType } = audioPart.inlineData;
-  return extractPcmFromInlineAudio(base64Audio, mimeType || "audio/wav");
+  return extractPcmFromInlineAudio(audioPart.inlineData.data, audioPart.inlineData.mimeType || "audio/wav");
 }
 
-// --- Orquestrador de Geração em 3 Blocos Sequenciais + União Contínua ---
 async function generatePodcastAudioTTS(dialogueScript, apiKey, onProgress = null) {
   const speakerParts = parseDialogueToMultiSpeakerParts(dialogueScript);
-
   if (speakerParts.length === 0) {
     throw new Error("Não foi possível identificar falas válidas no roteiro do podcast.");
   }
@@ -2162,7 +2245,6 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey, onProgress = null
     if (typeof onProgress === "function") {
       onProgress(current, total, `Gravando parte ${current} de ${total}...`);
     }
-
     const pcmChunk = await requestTtsBlock(blocks[i], apiKey, current, total);
     pcmChunks.push(pcmChunk);
   }
@@ -2174,7 +2256,6 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey, onProgress = null
   return concatenatePcmChunksToWavBlob(pcmChunks);
 }
 
-// --- Cache Local de Podcasts no IndexedDB ---
 function getPodcastStorageKey(subjectId, topicId) {
   return `${state.user?.uid || "local"}__${subjectId}__${topicId}`;
 }
@@ -2183,12 +2264,7 @@ function savePodcastBlobToDB(key, blob, topicName) {
   if (!state.audio.db) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const tx = state.audio.db.transaction("podcasts", "readwrite");
-    tx.objectStore("podcasts").put({
-      id: key,
-      blob,
-      topicName,
-      updatedAt: Date.now()
-    });
+    tx.objectStore("podcasts").put({ id: key, blob, topicName, updatedAt: Date.now() });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -2346,7 +2422,7 @@ async function loadSavedReverseStudy() {
   } else if (topic.reverseStudy.audioScript) {
     resetPodcastPlayerUI("Roteiro salvo! Clique em 'Gerar / Regerar Áudio' para sintetizar o podcast com 2 narradores.");
   } else {
-    resetPodcastPlayerUI("Podcast não gerado para este tópico. Marque 'Gerar também o áudio do Podcast' e processe novamente quando desejar.");
+    resetPodcastPlayerUI("Podcast não gerado para este tópico. Marque 'Gerar também o áudio do Podcast' quando desejar.");
   }
 }
 
@@ -2384,7 +2460,6 @@ function renderReverseStudyOutput(rs) {
   });
 }
 
-// --- Plano B: Web Speech API (limpa marcações de roteiro para leitura fluida) ---
 function cleanScriptForWebSpeech(script = "") {
   return String(script)
     .replace(/\|[^|]+\|/g, "")
@@ -2451,7 +2526,7 @@ async function synthesizeAndAttachPodcast(
       fallbackNotice.textContent = "Plano B ativado automaticamente (Web Speech API) devido a erro na API de voz.";
       fallbackNotice.className = "text-[11px] font-bold text-amber-700";
     }
-    showToast(`Erro Gemini TTS (${GEMINI_TTS_MODEL}): ${ttsErr.message} — Plano B (Web Speech API) disponível.`, "warning", 9500);
+    showToast(`Erro Gemini TTS (${GEMINI_TTS_MODEL}): ${ttsErr.message} — Plano B disponível.`, "warning", 9500);
     return false;
   }
 }
@@ -2510,7 +2585,6 @@ function setupNotebookEvents() {
     }
   });
 
-  // Gerar Estudo Reverso em 2 Chamadas Separadas + Controle da Caixinha do Podcast
   $("btn-process-reverse-study")?.addEventListener("click", async () => {
     const apiKey = state.userData?.settings?.geminiApiKey?.trim();
     if (!apiKey) {
@@ -2540,9 +2614,7 @@ function setupNotebookEvents() {
     btn.disabled = true;
 
     try {
-      // =====================================================================
-      // CHAMADA 1 (MARKDOWN PURO): RESUMO 5x MAIS DETALHADO (1.200 a 2.000 palavras)
-      // =====================================================================
+      // CHAMADA 1 (MARKDOWN): RESUMO 5x MAIS DETALHADO (1.200 a 2.000 palavras)
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Etapa 1/2: Escrevendo Resumo Detalhado (1.200–2.000 palavras)...</span>`;
       refreshIcons();
 
@@ -2570,19 +2642,16 @@ ${sourceText.slice(0, 28000)}`;
 
       const detailedSummary = await callGeminiMarkdown(summaryPrompt, apiKey);
 
-      // =====================================================================
-      // CHAMADA 2 (JSON): 10 FLASHCARDS (+ ROTEIRO DO PODCAST SOMENTE SE MARCADO)
-      // =====================================================================
+      // CHAMADA 2 (JSON): 10 FLASHCARDS (+ ROTEIRO DO PODCAST SE MARCADO)
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>${
         shouldGeneratePodcast
           ? "Etapa 2/3: Gerando 10 Flashcards e Roteiro do Podcast (6+ min)..."
-          : "Etapa 2/2: Gerando os 10 Flashcards de fixação..."
+          : "Etapa 2/2: Gerando os 10 Flashcards FSRS..."
       }</span>`;
       refreshIcons();
 
-      let jsonPrompt = "";
-      if (shouldGeneratePodcast) {
-        jsonPrompt = `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
+      const jsonPrompt = shouldGeneratePodcast
+        ? `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
 Matéria: ${subj.name}
 Tópico: ${topic.name}
 
@@ -2598,16 +2667,13 @@ Com base no material abaixo, gere em Português do Brasil:
 
 Retorne APENAS um JSON válido neste formato exato:
 {
-  "flashcards": [
-    { "q": "...", "a": "..." }
-  ],
+  "flashcards": [{ "q": "...", "a": "..." }],
   "audioScript": "${PODCAST_SPEAKER_1}: ...\\n${PODCAST_SPEAKER_2}: ..."
 }
 
 MATERIAL BASE:
-${sourceText.slice(0, 28000)}`;
-      } else {
-        jsonPrompt = `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
+${sourceText.slice(0, 28000)}`
+        : `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
 Matéria: ${subj.name}
 Tópico: ${topic.name}
 
@@ -2615,14 +2681,11 @@ Com base no material abaixo, gere em Português do Brasil exatamente 10 flashcar
 
 Retorne APENAS um JSON válido neste formato exato:
 {
-  "flashcards": [
-    { "q": "pergunta objetiva", "a": "resposta direta e completa" }
-  ]
+  "flashcards": [{ "q": "pergunta objetiva", "a": "resposta direta e completa" }]
 }
 
 MATERIAL BASE:
 ${sourceText.slice(0, 28000)}`;
-      }
 
       const jsonResult = await callGeminiJSON(jsonPrompt, apiKey);
       if (!jsonResult || !Array.isArray(jsonResult.flashcards) || jsonResult.flashcards.length === 0) {
@@ -2632,7 +2695,11 @@ ${sourceText.slice(0, 28000)}`;
       topic.reverseStudy = {
         summary: detailedSummary,
         audioScript: shouldGeneratePodcast ? (jsonResult.audioScript || "") : "",
-        flashcards: jsonResult.flashcards.slice(0, 10),
+        flashcards: jsonResult.flashcards.slice(0, 10).map((fc) => ({
+          q: fc.q,
+          a: fc.a,
+          fsrs: createDefaultFsrsState()
+        })),
         updatedAt: new Date().toISOString()
       };
 
@@ -2641,10 +2708,8 @@ ${sourceText.slice(0, 28000)}`;
       await checkAndUnlockAchievements();
       await saveUserData();
       renderReverseStudyOutput(topic.reverseStudy);
+      renderShellMeta();
 
-      // =====================================================================
-      // ETAPA 3 (OPCIONAL): SÍNTESE DO PODCAST NO GEMINI-3.8-FLASH-TTS
-      // =====================================================================
       if (shouldGeneratePodcast && topic.reverseStudy.audioScript) {
         await synthesizeAndAttachPodcast(
           sId,
@@ -2658,9 +2723,9 @@ ${sourceText.slice(0, 28000)}`;
           }
         );
       } else {
-        resetPodcastPlayerUI("Áudio do podcast pulado conforme sua escolha. Apenas Resumo Detalhado e 10 Flashcards foram gerados.");
+        resetPodcastPlayerUI("Áudio do podcast pulado conforme sua escolha. Apenas Resumo Detalhado e 10 Flashcards FSRS foram gerados.");
         switchReverseResultTab("summary");
-        showToast("Resumo Detalhado + 10 Flashcards gerados e salvos na nuvem!", "success");
+        showToast("Resumo Detalhado + 10 Flashcards FSRS gerados e salvos na nuvem!", "success");
       }
     } catch (err) {
       console.error("Erro Gemini API (Estudo Reverso):", err);
@@ -2672,7 +2737,6 @@ ${sourceText.slice(0, 28000)}`;
     }
   });
 
-  // Botão para Gerar / Regerar apenas o áudio do Podcast a partir do roteiro atual
   $("btn-podcast-regenerate")?.addEventListener("click", async () => {
     const apiKey = state.userData?.settings?.geminiApiKey?.trim();
     if (!apiKey) {
@@ -2708,49 +2772,61 @@ ${sourceText.slice(0, 28000)}`;
     }
   });
 
-  // Botões de velocidade do Podcast (1x, 1.25x, 1.5x)
   document.querySelectorAll(".podcast-speed-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      setPodcastSpeed(Number(btn.dataset.speed));
-    });
+    btn.addEventListener("click", () => setPodcastSpeed(Number(btn.dataset.speed)));
   });
 
   document.querySelectorAll(".rev-result-tab").forEach((tabBtn) => {
     tabBtn.addEventListener("click", () => switchReverseResultTab(tabBtn.dataset.revtab));
   });
 
-  // Controles do Plano B (Web Speech API)
   $("btn-tts-play")?.addEventListener("click", () => {
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-    } else {
-      speakText(state.tts.script, Number($("tts-rate").value || 1));
-    }
+    if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+    else speakText(state.tts.script, Number($("tts-rate").value || 1));
   });
 
   $("btn-tts-pause")?.addEventListener("click", () => {
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.pause();
-    }
+    if (window.speechSynthesis.speaking) window.speechSynthesis.pause();
   });
 
-  $("btn-tts-stop")?.addEventListener("click", () => {
-    window.speechSynthesis.cancel();
-  });
+  $("btn-tts-stop")?.addEventListener("click", () => window.speechSynthesis.cancel());
 
   $("tts-rate")?.addEventListener("change", () => {
-    if (window.speechSynthesis.speaking) {
-      speakText(state.tts.script, Number($("tts-rate").value || 1));
-    }
+    if (window.speechSynthesis.speaking) speakText(state.tts.script, Number($("tts-rate").value || 1));
   });
 }
 
 // ==========================================================================
-// VIEW 5: REVISÕES, FLASHCARDS & REVISÃO RELÂMPAGO SURPRESA
+// VIEW 6: REVISÕES AUTOMÁTICAS POR %, FSRS & REVISÃO RELÂMPAGO
 // ==========================================================================
 function renderReviewsView() {
   if (!state.userData) return;
 
+  // 1. Motor de Revisão Automática por % de Acerto
+  renderAutoReviewList(state.userData, $("auto-review-priority-list"), {
+    onStudyTopic: (sId, tId) => {
+      navigateTo("study");
+      $("study-subject-select").value = sId;
+      populateTopicSelect("study-subject-select", "study-topic-select");
+      $("study-topic-select").value = tId;
+      $("study-mode-override").value = "review-weak";
+      updateStudyModeBadge();
+      renderStudyPrepPreview();
+    },
+    onMarkReviewed: async (sId, tId) => {
+      const subj = state.userData.subjects.find((s) => s.id === sId);
+      const topic = subj?.topics?.find((t) => t.id === tId);
+      if (topic) {
+        topic.lastAutoReviewAt = new Date().toISOString();
+        await saveUserData();
+        renderReviewsView();
+        renderShellMeta();
+        showToast(`Revisão de "${topic.name}" marcada como concluída!`, "success");
+      }
+    }
+  });
+
+  // 2. Fila Sequencial 3:1
   const queueEl = $("review-queue-list");
   const queue = state.userData.reviewQueue || [];
 
@@ -2777,6 +2853,7 @@ function renderReviewsView() {
       .join("");
   }
 
+  // 3. Ranking de Dificuldade por Matéria
   const weakEl = $("review-weak-list");
   const perfList = getSubjectPerformanceList();
 
@@ -2786,7 +2863,7 @@ function renderReviewsView() {
     weakEl.innerHTML = perfList
       .slice(0, 6)
       .map((item) => {
-        const color = item.accuracy < 60 ? "text-red-700 bg-red-50 border-red-200" : "text-amber-700 bg-amber-50 border-amber-200";
+        const color = item.accuracy < 60 ? "text-red-700 bg-red-50 border-red-200" : item.accuracy < 80 ? "text-amber-700 bg-amber-50 border-amber-200" : "text-way-800 bg-way-100 border-way-200";
         return `
           <div class="p-3 rounded-xl bg-white border border-slate-100 flex items-center justify-between gap-2">
             <div class="min-w-0">
@@ -2799,9 +2876,11 @@ function renderReviewsView() {
       .join("");
   }
 
+  // 4. Flashcards FSRS
   populateSubjectSelect("flashcard-filter-subject", false);
   loadFlashcardsDeck($("flashcard-filter-subject").value || "all");
 
+  // 5. Histórico Recente de Questões
   const tbody = $("questions-history-tbody");
   const logs = state.userData.questionLogs || [];
   if (logs.length === 0) {
@@ -2828,7 +2907,20 @@ function renderReviewsView() {
 }
 
 function loadFlashcardsDeck(filterSubjectId = "all") {
-  state.flashcards.list = getAllFlashcards(filterSubjectId);
+  const onlyDue = Boolean($("fsrs-only-due-toggle")?.checked);
+  const fsrsStats = getFsrsStats(state.userData);
+
+  if ($("fsrs-due-badge")) {
+    $("fsrs-due-badge").textContent = `${fsrsStats.dueToday} vencidos hoje`;
+  }
+  if ($("fsrs-retention-label")) {
+    $("fsrs-retention-label").textContent =
+      fsrsStats.retentionRate !== null
+        ? `Retenção FSRS: ${fsrsStats.retentionRate}% · ${fsrsStats.totalCards} cards no baralho.`
+        : "Avalie cada cartão após virar para o FSRS agendar o retorno ideal pela curva de memória.";
+  }
+
+  state.flashcards.list = collectAllFlashcards(state.userData, filterSubjectId, onlyDue);
   state.flashcards.index = 0;
   state.flashcards.flipped = false;
   renderActiveFlashcard();
@@ -2840,11 +2932,16 @@ function renderActiveFlashcard() {
   const sideBadge = $("flashcard-side-badge");
   const textEl = $("flashcard-text");
   const counterEl = $("flashcard-counter");
+  const ratingBar = $("fsrs-rating-bar");
 
   if (list.length === 0) {
     box.classList.remove("flipped");
-    sideBadge.textContent = "Flashcards";
-    textEl.textContent = 'Gere flashcards na aba "Gemini Notebook & IA" para praticar aqui.';
+    ratingBar?.classList.add("hidden");
+    const onlyDue = Boolean($("fsrs-only-due-toggle")?.checked);
+    sideBadge.textContent = "FSRS";
+    textEl.textContent = onlyDue
+      ? "Parabéns! Nenhum flashcard vencido para hoje neste filtro. Desmarque 'Somente vencidos hoje' para revisar todos."
+      : 'Gere flashcards na aba "Gemini Notebook & IA" ou converta erros no Caderno de Erros.';
     counterEl.textContent = "0 / 0";
     return;
   }
@@ -2856,40 +2953,88 @@ function renderActiveFlashcard() {
     : `Pergunta · ${card.subjectName}`;
   textEl.textContent = flipped ? card.a : card.q;
   counterEl.textContent = `${index + 1} / ${list.length}`;
+
+  if (flipped && ratingBar) {
+    const intervals = previewFsrsIntervals(card.fsrs);
+    $("fsrs-int-1").textContent = intervals[1];
+    $("fsrs-int-2").textContent = intervals[2];
+    $("fsrs-int-3").textContent = intervals[3];
+    $("fsrs-int-4").textContent = intervals[4];
+    ratingBar.classList.remove("hidden");
+  } else {
+    ratingBar?.classList.add("hidden");
+  }
 }
 
+// --- Revisão Relâmpago Surpresa (Integra % de Acerto + Caderno de Erros + FSRS) ---
 function triggerFlashReview(isManual = false) {
   if (!state.userData) return;
 
   const perfList = getSubjectPerformanceList();
   const weakest = perfList[0] || null;
+  const pendingErrors = (state.userData.errorNotebook || []).filter((e) => !e.resolved);
 
   let chosenCard = null;
   let reason = "";
+  let sourceTag = "Revisão Relâmpago Surpresa";
 
+  // Prioridade 1: Erro pendente no Caderno de Erros da matéria mais fraca
   if (weakest) {
-    const weakCards = getAllFlashcards(weakest.subjectId);
+    const weakErrors = pendingErrors.filter((e) => e.subjectId === weakest.subjectId);
+    if (weakErrors.length > 0 && Math.random() < 0.6) {
+      const err = weakErrors[Math.floor(Math.random() * weakErrors.length)];
+      chosenCard = {
+        subjectName: err.subjectName,
+        topicName: err.topicName || "Caderno de Erros",
+        q: err.question,
+        a: err.correction
+      };
+      sourceTag = "Relâmpago · Caderno de Erros";
+      reason = `Você tem ${weakest.accuracy}% de acertos em ${weakest.subjectName}. Relembre este erro registrado para não cair mais nessa pegadinha!`;
+    }
+  }
+
+  // Prioridade 2: Flashcard da matéria com menor taxa de acerto
+  if (!chosenCard && weakest) {
+    const weakCards = collectAllFlashcards(state.userData, weakest.subjectId, false);
     if (weakCards.length > 0) {
       chosenCard = weakCards[Math.floor(Math.random() * weakCards.length)];
+      sourceTag = "Relâmpago · Ponto Crítico";
       reason = `Sua taxa de acertos em ${weakest.subjectName} está em ${weakest.accuracy}%. Vamos reforçar este conceito agora!`;
     }
   }
 
+  // Prioridade 3: Qualquer erro pendente no Caderno de Erros
+  if (!chosenCard && pendingErrors.length > 0) {
+    const err = pendingErrors[Math.floor(Math.random() * pendingErrors.length)];
+    chosenCard = {
+      subjectName: err.subjectName,
+      topicName: err.topicName || "Caderno de Erros",
+      q: err.question,
+      a: err.correction
+    };
+    sourceTag = "Relâmpago · Caderno de Erros";
+    reason = "Revisão relâmpago puxada diretamente do seu Caderno de Erros pendentes!";
+  }
+
+  // Prioridade 4: Qualquer flashcard vencido ou salvo
   if (!chosenCard) {
-    const allCards = getAllFlashcards("all");
-    if (allCards.length > 0) {
-      chosenCard = allCards[Math.floor(Math.random() * allCards.length)];
+    const dueCards = collectAllFlashcards(state.userData, "all", true);
+    const pool = dueCards.length > 0 ? dueCards : collectAllFlashcards(state.userData, "all", false);
+    if (pool.length > 0) {
+      chosenCard = pool[Math.floor(Math.random() * pool.length)];
       reason = weakest
         ? `Reforço relâmpago ativo! Aproveite para revisar e depois resolva 5 questões de ${weakest.subjectName} (${weakest.accuracy}%).`
         : "Revisão Relâmpago surpresa para fixar o conteúdo na memória de longo prazo!";
     }
   }
 
+  // Fallback: desafio prático na matéria com menor %
   if (!chosenCard && weakest) {
     chosenCard = {
       subjectName: weakest.subjectName,
       topicName: "Reforço Rápido",
-      q: `Desafio Relâmpago de ${weakest.subjectName}: resolva agora 5 questões rápidas na sua plataforma externa e revise os erros!`,
+      q: `Desafio Relâmpago de ${weakest.subjectName}: resolva agora 5 questões rápidas na sua plataforma externa e anote os erros no Caderno de Erros!`,
       a: `Taxa atual: ${weakest.accuracy}% (${weakest.correct}/${weakest.total}). Após resolver, registre o novo desempenho na aba Estudo.`
     };
     reason = `Detectamos dificuldade em ${weakest.subjectName} (${weakest.accuracy}% de acertos).`;
@@ -2897,7 +3042,7 @@ function triggerFlashReview(isManual = false) {
 
   if (!chosenCard) {
     if (isManual) {
-      showToast("Gere flashcards no Estudo Reverso ou registre questões para ativar as Revisões Relâmpago.", "info");
+      showToast("Gere flashcards, registre erros ou contabilize questões para ativar as Revisões Relâmpago.", "info");
     }
     return;
   }
@@ -2905,6 +3050,7 @@ function triggerFlashReview(isManual = false) {
   state.flashReview.currentItem = chosenCard;
   state.flashReview.flipped = false;
 
+  if ($("flash-modal-source-tag")) $("flash-modal-source-tag").textContent = sourceTag;
   $("flash-modal-subject").textContent = `${chosenCard.subjectName} — ${chosenCard.topicName}`;
   $("flash-modal-reason").textContent = reason;
   $("flash-modal-side").textContent = "Pergunta";
@@ -2939,9 +3085,48 @@ function setupReviewsEvents() {
     loadFlashcardsDeck(e.target.value);
   });
 
+  $("fsrs-only-due-toggle")?.addEventListener("change", () => {
+    loadFlashcardsDeck($("flashcard-filter-subject")?.value || "all");
+  });
+
   $("active-flashcard")?.addEventListener("click", () => {
     if (state.flashcards.list.length === 0) return;
     state.flashcards.flipped = !state.flashcards.flipped;
+    renderActiveFlashcard();
+  });
+
+  // Avaliação FSRS (1=Errei, 2=Difícil, 3=Bom, 4=Fácil)
+  $("fsrs-rating-bar")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-fsrs]");
+    if (!btn || state.flashcards.list.length === 0) return;
+
+    const rating = Number(btn.dataset.fsrs);
+    const current = state.flashcards.list[state.flashcards.index];
+    if (!current || !current.cardRef) return;
+
+    const nextFsrs = scheduleFsrsCard(current.cardRef.fsrs, rating);
+    current.cardRef.fsrs = nextFsrs;
+    current.fsrs = nextFsrs;
+
+    await saveUserData();
+    renderShellMeta();
+
+    const onlyDue = Boolean($("fsrs-only-due-toggle")?.checked);
+    if (onlyDue && rating > 1) {
+      state.flashcards.list.splice(state.flashcards.index, 1);
+      if (state.flashcards.index >= state.flashcards.list.length) {
+        state.flashcards.index = 0;
+      }
+    } else {
+      state.flashcards.index = (state.flashcards.index + 1) % state.flashcards.list.length;
+    }
+
+    state.flashcards.flipped = false;
+    const fsrsStats = getFsrsStats(state.userData);
+    if ($("fsrs-due-badge")) $("fsrs-due-badge").textContent = `${fsrsStats.dueToday} vencidos hoje`;
+    if ($("fsrs-retention-label") && fsrsStats.retentionRate !== null) {
+      $("fsrs-retention-label").textContent = `Retenção FSRS: ${fsrsStats.retentionRate}% · ${fsrsStats.totalCards} cards no baralho.`;
+    }
     renderActiveFlashcard();
   });
 
@@ -2990,7 +3175,7 @@ function setupReviewsEvents() {
 }
 
 // ==========================================================================
-// VIEW 6: CONQUISTAS DA JORNADA (GAMIFICAÇÃO)
+// CONQUISTAS DA JORNADA (GAMIFICAÇÃO)
 // ==========================================================================
 async function checkAndUnlockAchievements() {
   if (!state.userData) return;
@@ -3051,7 +3236,7 @@ function renderAchievementsView() {
 }
 
 // ==========================================================================
-// VIEW 7: ESPAÇO ESPIRITUAL & DIÁRIO DE JORNADA (PROTEGIDO POR SENHA)
+// ESPAÇO ESPIRITUAL & DIÁRIO DE JORNADA (PROTEGIDO POR SENHA)
 // ==========================================================================
 function renderSpiritualView() {
   if (!state.userData) return;
@@ -3270,7 +3455,7 @@ function setupSpiritualEvents() {
 }
 
 // ==========================================================================
-// VIEW 8: CONFIGURAÇÕES (API KEY GEMINI + GOOGLE DRIVE + PERFIL)
+// CONFIGURAÇÕES (API KEY GEMINI + GOOGLE DRIVE + PERFIL)
 // ==========================================================================
 function renderSettingsView() {
   if (!state.userData) return;
@@ -3418,15 +3603,11 @@ async function initAudioPlayer() {
     $("player-time-display").textContent = `${formatAudioTime(audioEl.currentTime)} / ${formatAudioTime(audioEl.duration)}`;
   });
 
-  audioEl.addEventListener("ended", () => {
-    stepTrack(1);
-  });
-
+  audioEl.addEventListener("ended", () => stepTrack(1));
   audioEl.addEventListener("play", () => {
     state.audio.isPlaying = true;
     updateAudioUI();
   });
-
   audioEl.addEventListener("pause", () => {
     state.audio.isPlaying = false;
     updateAudioUI();
@@ -3441,9 +3622,7 @@ async function initAudioPlayer() {
     }
 
     const row = e.target.closest("[data-play-index]");
-    if (row) {
-      playTrackAtIndex(Number(row.dataset.playIndex));
-    }
+    if (row) playTrackAtIndex(Number(row.dataset.playIndex));
   });
 
   updateAudioUI();
@@ -3481,10 +3660,7 @@ async function loadTracksFromIndexedDB() {
 
   state.audio.tracks = rawTracks
     .sort((a, b) => a.createdAt - b.createdAt)
-    .map((t) => ({
-      ...t,
-      url: URL.createObjectURL(t.blob)
-    }));
+    .map((t) => ({ ...t, url: URL.createObjectURL(t.blob) }));
 
   if (state.audio.currentIndex >= state.audio.tracks.length) {
     state.audio.currentIndex = state.audio.tracks.length > 0 ? 0 : -1;
@@ -3639,7 +3815,7 @@ function showAppShell() {
   refreshIcons();
 }
 
-function bootstrap() {
+async function bootstrap() {
   setupAuthUI();
   setupNavigation();
   setupStudyEvents();
@@ -3649,6 +3825,25 @@ function bootstrap() {
   setupSpiritualEvents();
   setupSettingsEvents();
   initAudioPlayer();
+
+  // Inicializa os módulos externos (Cockpit/FSRS e Studio: PDFs, Erros, Estatísticas)
+  const sharedDeps = {
+    getUserData: () => state.userData,
+    getUid: () => state.user?.uid || "local",
+    saveUserData,
+    showToast,
+    refreshIcons,
+    calculateStreak,
+    onDataChanged: () => {
+      renderShellMeta();
+      if (state.currentView === "subjects") renderSubjectsView();
+      if (state.currentView === "dashboard") renderDashboard();
+      if (state.currentView === "stats") renderStatsView();
+    }
+  };
+
+  await initCockpitModule(sharedDeps);
+  await initStudioModule(sharedDeps);
   refreshIcons();
 
   if (!isFirebaseConfigured) {
