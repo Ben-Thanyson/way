@@ -1,5 +1,5 @@
 // ==========================================================================
-// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — ES MODULES)
+// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — ES MODULES + KATEX)
 // ==========================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -20,6 +20,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 import {
+  renderMath,
   createDefaultFsrsState,
   previewFsrsIntervals,
   scheduleFsrsCard,
@@ -44,13 +45,12 @@ import {
 // COLE SEU FIREBASE CONFIG AQUI
 // ==========================================================================
 const firebaseConfig = {
-  apiKey: "AIzaSyDL4wOzofQM2KTyQ6FxK48Han2KWY1cljE",
-  authDomain: "way-estudos.firebaseapp.com",
-  projectId: "way-estudos",
-  storageBucket: "way-estudos.firebasestorage.app",
-  messagingSenderId: "817802833930",
-  appId: "1:817802833930:web:07968ca736d2110c332ff3",
-  measurementId: "G-QSXH4THL1E"
+  apiKey: "SUA_FIREBASE_API_KEY",
+  authDomain: "SEU_PROJETO.firebaseapp.com",
+  projectId: "SEU_PROJETO",
+  storageBucket: "SEU_PROJETO.appspot.com",
+  messagingSenderId: "SEU_SENDER_ID",
+  appId: "SEU_APP_ID"
 };
 
 // ==========================================================================
@@ -886,7 +886,6 @@ function renderShellMeta() {
   const { currentStreak } = calculateStreak(stats.dailyMinutes || {});
   $("sidebar-streak").textContent = currentStreak;
 
-  // Badges de FSRS vencidos e Caderno de Erros pendentes na sidebar
   const fsrsStats = getFsrsStats(state.userData);
   const fsrsBadge = $("sidebar-fsrs-due");
   if (fsrsBadge) {
@@ -968,7 +967,6 @@ function renderDashboard() {
   $("dash-achievements-count").textContent = `${achievements.length} / ${ACHIEVEMENTS_CATALOG.length}`;
   $("dash-mastery-avg").textContent = `Domínio médio do edital: ${overallMastery.averageScore}/100`;
 
-  // Central "Sua Rota de Hoje"
   const routeBox = $("dash-today-route-box");
   if (routeBox) {
     const topDue = dueAutoReviews[0] || autoReviews[0] || null;
@@ -1018,9 +1016,9 @@ function renderDashboard() {
     routeBox.querySelectorAll("button[data-route-go]").forEach((btn) => {
       btn.addEventListener("click", () => navigateTo(btn.dataset.routeGo));
     });
+    renderMath(routeBox);
   }
 
-  // Próximo passo
   const nextStepBody = $("dash-next-step-body");
   if (step < 3) {
     nextStepBody.innerHTML = `
@@ -1248,11 +1246,13 @@ function renderStudyPrepPreview() {
           </button>
         </div>
       </div>
-      <div class="text-slate-700 max-h-48 overflow-y-auto whitespace-pre-line leading-relaxed bg-white p-3.5 rounded-xl border border-way-100">
+      <div id="study-prep-summary-box" class="text-slate-700 max-h-48 overflow-y-auto whitespace-pre-line leading-relaxed bg-white p-3.5 rounded-xl border border-way-100">
         ${formatSummaryHTML(rs.summary || "")}
       </div>
     </div>
   `;
+
+  renderMath($("study-prep-summary-box"));
 
   $("btn-quick-open-cockpit")?.addEventListener("click", () => openTopicCockpit(sId, tId));
   $("btn-quick-open-podcast")?.addEventListener("click", () => {
@@ -1878,7 +1878,7 @@ ${rawText.slice(0, 28000)}`;
 }
 
 // ==========================================================================
-// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO (2 CHAMADAS) & PODCAST (OPCIONAL)
+// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO (2 CHAMADAS + KATEX) & PODCAST
 // ==========================================================================
 async function extractTextFromPDF(file) {
   if (!window.pdfjsLib) {
@@ -2365,7 +2365,7 @@ Matéria: ${subject.name}
 ${topicText}
 
 Por favor, com base nas fontes anexadas neste caderno do Gemini Notebook:
-1. Gere um Resumo Detalhado estruturado com os conceitos mais cobrados.
+1. Gere um Resumo Detalhado estruturado com os conceitos mais cobrados (usando notação LaTeX entre $...$ para fórmulas e íons).
 2. Prepare um Resumo em Áudio (Podcast) claro e direto para revisão auditiva.
 3. Crie 10 Flashcards (Pergunta e Resposta objetiva) focados em pegadinhas e pontos-chave.
 4. Sugira pontos principais para um Resumo em Vídeo de revisão rápida.`;
@@ -2429,7 +2429,11 @@ async function loadSavedReverseStudy() {
 
 function renderReverseStudyOutput(rs) {
   $("rev-results-wrapper").classList.remove("hidden");
-  $("rev-summary-output").innerHTML = formatSummaryHTML(rs.summary || "");
+
+  const summaryEl = $("rev-summary-output");
+  summaryEl.innerHTML = formatSummaryHTML(rs.summary || "");
+  renderMath(summaryEl);
+
   $("rev-audio-script-output").textContent =
     rs.audioScript || "Nenhum roteiro de podcast foi gerado (opção de podcast desmarcada).";
   state.tts.script = rs.audioScript || rs.summary || "";
@@ -2450,13 +2454,17 @@ function renderReverseStudyOutput(rs) {
     )
     .join("");
 
+  renderMath(fcGrid);
+
   fcGrid.querySelectorAll(".mini-flashcard").forEach((cardEl) => {
     cardEl.addEventListener("click", () => {
       const idx = Number(cardEl.dataset.fcIdx);
       const fc = cards[idx];
       const flipped = cardEl.classList.toggle("flipped");
-      cardEl.querySelector(".fc-body").textContent = flipped ? fc.a : fc.q;
+      const bodyEl = cardEl.querySelector(".fc-body");
+      bodyEl.textContent = flipped ? fc.a : fc.q;
       cardEl.querySelector(".fc-side-tag").textContent = flipped ? "Resposta" : "Pergunta";
+      renderMath(bodyEl);
     });
   });
 }
@@ -2465,7 +2473,7 @@ function cleanScriptForWebSpeech(script = "") {
   return String(script)
     .replace(/\|[^|]+\|/g, "")
     .replace(/Apresentador\s*[12]\s*:/gi, "")
-    .replace(/[#*_>`]/g, "")
+    .replace(/[#*_>`$]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -2615,7 +2623,7 @@ function setupNotebookEvents() {
     btn.disabled = true;
 
     try {
-      // CHAMADA 1 (MARKDOWN): RESUMO 5x MAIS DETALHADO (1.200 a 2.000 palavras)
+      // CHAMADA 1 (MARKDOWN + KATEX): RESUMO 5x MAIS DETALHADO (1.200 a 2.000 palavras)
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Etapa 1/2: Escrevendo Resumo Detalhado (1.200–2.000 palavras)...</span>`;
       refreshIcons();
 
@@ -2631,11 +2639,13 @@ REQUISITOS OBRIGATÓRIOS:
    - Use títulos principais com "##" para cada grande tema do material e subtópicos com "###" para detalhamentos.
    - Use listas com "-" para organizar regras, características, classificações, etapas e exceções.
    - Destaque **palavras-chave**, termos técnicos, definições e conceitos centrais em **negrito**.
-3. DIDÁTICA E EXEMPLOS PRÁTICOS:
+3. FÓRMULAS E NOTAÇÃO CIENTÍFICA (KATEX):
+   - Para QUALQUER fórmula matemática, física ou química, íon, fração, raiz, potência, vetor ou equação, use SEMPRE sintaxe padrão do LaTeX delimitada por $ ... $ (na mesma linha, ex: $Fe^{2+}$, $H_2SO_4$, $\\frac{a}{b}$, $\\sqrt{x}$) ou $$ ... $$ (em bloco destacado para equações principais).
+4. DIDÁTICA E EXEMPLOS PRÁTICOS:
    - Explique com clareza o "porquê" e o "como" de cada conceito.
    - Inclua **exemplos práticos concretos** (situações reais, casos aplicados ou exemplos no estilo de questões de prova) em cada tópico importante.
    - Sempre que houver conceitos parecidos que costumam gerar confusão, faça uma comparação direta mostrando a diferença.
-4. BLOCO FINAL OBRIGATÓRIO:
+5. BLOCO FINAL OBRIGATÓRIO:
    - Encerre com a seção "## Pontos Mais Cobrados em Prova", listando detalhadamente pegadinhas recorrentes, exceções que derrubam candidatos, termos-chave para memorizar e um checklist rápido de revisão do assunto.
 
 MATERIAL BASE:
@@ -2643,13 +2653,16 @@ ${sourceText.slice(0, 28000)}`;
 
       const detailedSummary = await callGeminiMarkdown(summaryPrompt, apiKey);
 
-      // CHAMADA 2 (JSON): 10 FLASHCARDS (+ ROTEIRO DO PODCAST SE MARCADO)
+      // CHAMADA 2 (JSON + KATEX NOS FLASHCARDS): 10 FLASHCARDS (+ ROTEIRO DO PODCAST SE MARCADO)
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>${
         shouldGeneratePodcast
           ? "Etapa 2/3: Gerando 10 Flashcards e Roteiro do Podcast (6+ min)..."
           : "Etapa 2/2: Gerando os 10 Flashcards FSRS..."
       }</span>`;
       refreshIcons();
+
+      const latexRuleForFlashcards =
+        "Sempre que houver qualquer fórmula matemática, física, química, íon, fração ou raiz nas perguntas ou respostas dos flashcards, use sintaxe padrão do LaTeX entre $ ... $ (na linha) ou $$ ... $$ (destacado), escapando corretamente as barras invertidas no JSON (ex: \\\\frac{a}{b}, $Fe^{2+}$).";
 
       const jsonPrompt = shouldGeneratePodcast
         ? `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
@@ -2659,12 +2672,13 @@ Tópico: ${topic.name}
 Com base no material abaixo, gere em Português do Brasil:
 
 1. "flashcards": Exatamente 10 flashcards de alta qualidade no formato { "q": "pergunta objetiva focada em prova", "a": "resposta direta, clara e completa" }.
+   - ${latexRuleForFlashcards}
 2. "audioScript": Um roteiro de podcast profundo, detalhado, envolvente e didático entre dois apresentadores ("${PODCAST_SPEAKER_1}" e "${PODCAST_SPEAKER_2}") sobre os pontos principais do material, pensado para durar no mínimo 6 minutos quando narrado.
    - EXTENSÃO OBRIGATÓRIA: escreva entre 950 e 1.100 palavras no total, distribuídas em 24 a 30 falas alternadas (cada fala com 30 a 55 palavras bem desenvolvidas). NÃO resuma demais.
    - CONTEÚDO DO DIÁLOGO: apresentem o tema com contexto, expliquem cada conceito-chave com profundidade, tragam exemplos práticos do dia a dia ou de prova, alertem sobre pegadinhas comuns e façam perguntas rápidas de fixação entre si com respostas explicadas.
    - FORMATO OBRIGATÓRIO: use EXATAMENTE os rótulos "${PODCAST_SPEAKER_1}:" e "${PODCAST_SPEAKER_2}:" no início de cada fala, sempre em linhas separadas.
    - NATURALIDADE: inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
-   - Não use asteriscos, emojis, markdown ou marcações técnicas de som como [música].
+   - NO ROTEIRO DE ÁUDIO, escreva fórmulas por extenso em português falado (sem código LaTeX, sem cifrões, sem asteriscos, emojis ou marcações técnicas como [música]).
 
 Retorne APENAS um JSON válido neste formato exato:
 {
@@ -2679,6 +2693,7 @@ Matéria: ${subj.name}
 Tópico: ${topic.name}
 
 Com base no material abaixo, gere em Português do Brasil exatamente 10 flashcards de alta qualidade focados nos conceitos mais cobrados em prova, regras e exceções.
+- ${latexRuleForFlashcards}
 
 Retorne APENAS um JSON válido neste formato exato:
 {
@@ -2798,12 +2813,11 @@ ${sourceText.slice(0, 28000)}`;
 }
 
 // ==========================================================================
-// VIEW 6: REVISÕES AUTOMÁTICAS POR %, FSRS & REVISÃO RELÂMPAGO
+// VIEW 6: REVISÕES AUTOMÁTICAS POR %, FSRS & REVISÃO RELÂMPAGO (COM KATEX)
 // ==========================================================================
 function renderReviewsView() {
   if (!state.userData) return;
 
-  // 1. Motor de Revisão Automática por % de Acerto
   renderAutoReviewList(state.userData, $("auto-review-priority-list"), {
     onStudyTopic: (sId, tId) => {
       navigateTo("study");
@@ -2827,7 +2841,6 @@ function renderReviewsView() {
     }
   });
 
-  // 2. Fila Sequencial 3:1
   const queueEl = $("review-queue-list");
   const queue = state.userData.reviewQueue || [];
 
@@ -2854,7 +2867,6 @@ function renderReviewsView() {
       .join("");
   }
 
-  // 3. Ranking de Dificuldade por Matéria
   const weakEl = $("review-weak-list");
   const perfList = getSubjectPerformanceList();
 
@@ -2877,11 +2889,9 @@ function renderReviewsView() {
       .join("");
   }
 
-  // 4. Flashcards FSRS
   populateSubjectSelect("flashcard-filter-subject", false);
   loadFlashcardsDeck($("flashcard-filter-subject").value || "all");
 
-  // 5. Histórico Recente de Questões
   const tbody = $("questions-history-tbody");
   const logs = state.userData.questionLogs || [];
   if (logs.length === 0) {
@@ -2955,6 +2965,8 @@ function renderActiveFlashcard() {
   textEl.textContent = flipped ? card.a : card.q;
   counterEl.textContent = `${index + 1} / ${list.length}`;
 
+  renderMath(textEl);
+
   if (flipped && ratingBar) {
     const intervals = previewFsrsIntervals(card.fsrs);
     $("fsrs-int-1").textContent = intervals[1];
@@ -2967,7 +2979,6 @@ function renderActiveFlashcard() {
   }
 }
 
-// --- Revisão Relâmpago Surpresa (Integra % de Acerto + Caderno de Erros + FSRS) ---
 function triggerFlashReview(isManual = false) {
   if (!state.userData) return;
 
@@ -2979,7 +2990,6 @@ function triggerFlashReview(isManual = false) {
   let reason = "";
   let sourceTag = "Revisão Relâmpago Surpresa";
 
-  // Prioridade 1: Erro pendente no Caderno de Erros da matéria mais fraca
   if (weakest) {
     const weakErrors = pendingErrors.filter((e) => e.subjectId === weakest.subjectId);
     if (weakErrors.length > 0 && Math.random() < 0.6) {
@@ -2995,7 +3005,6 @@ function triggerFlashReview(isManual = false) {
     }
   }
 
-  // Prioridade 2: Flashcard da matéria com menor taxa de acerto
   if (!chosenCard && weakest) {
     const weakCards = collectAllFlashcards(state.userData, weakest.subjectId, false);
     if (weakCards.length > 0) {
@@ -3005,7 +3014,6 @@ function triggerFlashReview(isManual = false) {
     }
   }
 
-  // Prioridade 3: Qualquer erro pendente no Caderno de Erros
   if (!chosenCard && pendingErrors.length > 0) {
     const err = pendingErrors[Math.floor(Math.random() * pendingErrors.length)];
     chosenCard = {
@@ -3018,7 +3026,6 @@ function triggerFlashReview(isManual = false) {
     reason = "Revisão relâmpago puxada diretamente do seu Caderno de Erros pendentes!";
   }
 
-  // Prioridade 4: Qualquer flashcard vencido ou salvo
   if (!chosenCard) {
     const dueCards = collectAllFlashcards(state.userData, "all", true);
     const pool = dueCards.length > 0 ? dueCards : collectAllFlashcards(state.userData, "all", false);
@@ -3030,7 +3037,6 @@ function triggerFlashReview(isManual = false) {
     }
   }
 
-  // Fallback: desafio prático na matéria com menor %
   if (!chosenCard && weakest) {
     chosenCard = {
       subjectName: weakest.subjectName,
@@ -3055,7 +3061,9 @@ function triggerFlashReview(isManual = false) {
   $("flash-modal-subject").textContent = `${chosenCard.subjectName} — ${chosenCard.topicName}`;
   $("flash-modal-reason").textContent = reason;
   $("flash-modal-side").textContent = "Pergunta";
-  $("flash-modal-question").textContent = chosenCard.q;
+  const qEl = $("flash-modal-question");
+  qEl.textContent = chosenCard.q;
+  renderMath(qEl);
 
   const modal = $("flash-review-modal");
   modal.classList.remove("hidden");
@@ -3096,7 +3104,6 @@ function setupReviewsEvents() {
     renderActiveFlashcard();
   });
 
-  // Avaliação FSRS (1=Errei, 2=Difícil, 3=Bom, 4=Fácil)
   $("fsrs-rating-bar")?.addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-fsrs]");
     if (!btn || state.flashcards.list.length === 0) return;
@@ -3163,7 +3170,9 @@ function setupReviewsEvents() {
     if (!item) return;
     state.flashReview.flipped = !state.flashReview.flipped;
     $("flash-modal-side").textContent = state.flashReview.flipped ? "Resposta" : "Pergunta";
-    $("flash-modal-question").textContent = state.flashReview.flipped ? item.a : item.q;
+    const qEl = $("flash-modal-question");
+    qEl.textContent = state.flashReview.flipped ? item.a : item.q;
+    renderMath(qEl);
   });
 
   $("btn-flash-complete")?.addEventListener("click", async () => {
@@ -3827,7 +3836,6 @@ async function bootstrap() {
   setupSettingsEvents();
   initAudioPlayer();
 
-  // Inicializa os módulos externos (Cockpit/FSRS e Studio: PDFs, Erros, Estatísticas)
   const sharedDeps = {
     getUserData: () => state.userData,
     getUid: () => state.user?.uid || "local",
