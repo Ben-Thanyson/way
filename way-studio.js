@@ -1,8 +1,9 @@
 // ==========================================================================
-// WAY — ESTANTE DE PDFs & DRAW, CADERNO DE ERROS, ESTATÍSTICAS & CONTEXTO IA
+// WAY — ESTANTE DE PDFs & DRAW, CADERNO DE ERROS (KATEX), ESTATÍSTICAS & IA
 // ==========================================================================
 
 import {
+  renderMath,
   computeTopicMastery,
   computeOverallMastery,
   getAutoReviewSchedule,
@@ -50,7 +51,7 @@ const studioState = {
 
   // Leitor de PDF + Draw
   pdf: {
-    items: [], // metadados carregados do IndexedDB
+    items: [],
     activeId: null,
     activeMeta: null,
     pdfDoc: null,
@@ -145,7 +146,6 @@ export async function renderPdfShelfView() {
   const uid = studioState.deps?.getUid?.() || "local";
   if (!userData) return;
 
-  // Popula selects de matérias
   const uploadSel = $("pdf-shelf-subject-select");
   const filterSel = $("pdf-shelf-filter");
   const subjects = userData.subjects || [];
@@ -312,7 +312,6 @@ async function renderPdfPage() {
 
     await page.render({ canvasContext: renderCtx, viewport }).promise;
 
-    // Carrega rabiscos/grifos salvos para esta página
     const drawCtx = drawCanvas.getContext("2d");
     drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
 
@@ -450,7 +449,6 @@ function setupPdfShelfEvents() {
     renderPdfShelfView();
   });
 
-  // Ferramentas Draw (Leitura / Caneta / Marca-texto / Borracha)
   document.querySelectorAll(".pdf-tool-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       studioState.pdf.tool = btn.dataset.pdftool;
@@ -467,7 +465,6 @@ function setupPdfShelfEvents() {
     studioState.deps?.showToast?.("Anotações da página limpas.", "info");
   });
 
-  // Eventos de desenho no Canvas sobreposto ao PDF
   const drawCanvas = $("pdf-draw-canvas");
   if (drawCanvas) {
     const ctx = drawCanvas.getContext("2d");
@@ -538,7 +535,7 @@ function setupPdfShelfEvents() {
 }
 
 // ==========================================================================
-// 2. CADERNO DE ERROS ESTRUTURADO (+ PRINT LOCAL + CONVERSÃO PARA FLASHCARD)
+// 2. CADERNO DE ERROS ESTRUTURADO (+ PRINT LOCAL + FLASHCARD FSRS + KATEX)
 // ==========================================================================
 function populateErrorTopics() {
   const userData = studioState.deps?.getUserData?.();
@@ -621,7 +618,6 @@ async function renderErrorsList() {
     return;
   }
 
-  // Carrega imagens locais (se existirem no IndexedDB)
   const imageMap = {};
   for (const err of errors) {
     if (err.imageId) {
@@ -677,6 +673,7 @@ async function renderErrorsList() {
     })
     .join("");
 
+  renderMath(listEl);
   studioState.deps?.refreshIcons?.();
 }
 
@@ -826,11 +823,9 @@ export function renderStatsView() {
   const fsrsStats = getFsrsStats(userData);
   const overallMastery = computeOverallMastery(userData);
 
-  // KPI 1: Tempo total e blocos
   $("stats-total-hours").textContent = formatHoursMinutes(stats.totalMinutes || 0);
   $("stats-total-blocks").textContent = `${userData.cycleState?.completedBlocks || 0} blocos concluídos (${userData.cycleState?.completedCycles || 0} ciclos 3:1)`;
 
-  // KPI 2: Média 7 dias e recorde
   const last7Days = [];
   let sum7 = 0;
   for (let i = -6; i <= 0; i++) {
@@ -845,7 +840,6 @@ export function renderStatsView() {
   $("stats-avg-daily").textContent = `${Math.round(sum7 / 7)} min/dia`;
   $("stats-best-streak").textContent = `Recorde de ofensiva: ${streakInfo.maxStreak} ${streakInfo.maxStreak === 1 ? "dia" : "dias"}`;
 
-  // KPI 3: Precisão + Retenção FSRS
   const totalQ = stats.totalQuestions || 0;
   const totalC = stats.totalCorrect || 0;
   $("stats-overall-accuracy").textContent = totalQ > 0 ? `${Math.round((totalC / totalQ) * 100)}%` : "--%";
@@ -854,7 +848,6 @@ export function renderStatsView() {
       ? `Retenção FSRS: ${fsrsStats.retentionRate}% (${fsrsStats.reviewedCards} revisados)`
       : `Retenção FSRS: --% (${fsrsStats.totalCards} cards)`;
 
-  // KPI 4: Caderno de Erros
   const errors = userData.errorNotebook || [];
   const resolved = errors.filter((e) => e.resolved).length;
   $("stats-errors-resolved").textContent = `${resolved} / ${errors.length}`;
@@ -863,7 +856,6 @@ export function renderStatsView() {
       ? `Taxa de superação: ${Math.round((resolved / errors.length) * 100)}%`
       : "Nenhum erro registrado";
 
-  // Gráfico de Barras — Últimos 7 Dias
   const chartEl = $("stats-weekly-chart");
   if (chartEl) {
     const maxVal = Math.max(120, ...last7Days.map((d) => d.mins));
@@ -884,7 +876,6 @@ export function renderStatsView() {
       .join("");
   }
 
-  // Distribuição de Fases do Edital
   const phasesEl = $("stats-phases-breakdown");
   if (phasesEl) {
     const phaseMeta = [
@@ -914,7 +905,6 @@ export function renderStatsView() {
       .join("");
   }
 
-  // Tabela Raio-X por Matéria
   const tbody = $("stats-subjects-table-tbody");
   const subjects = userData.subjects || [];
   if (tbody) {
