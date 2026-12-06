@@ -179,7 +179,7 @@ const ACHIEVEMENTS_CATALOG = [
   {
     id: "reverse_master",
     title: "Mente Preparada",
-    desc: "Gerou seu primeiro Estudo Reverso com IA (Resumo, Podcast e 10 Flashcards).",
+    desc: "Gerou seu primeiro Estudo Reverso com IA (Resumo Detalhado e 10 Flashcards).",
     icon: "sparkles",
     check: (s) => (s.stats?.reverseStudiesCount || 0) >= 1
   },
@@ -312,14 +312,19 @@ function escapeHTML(str = "") {
     .replaceAll("'", "&#39;");
 }
 
-// Formata títulos (## / ###) e palavras-chave (**destaque**) de forma segura (XSS-safe)
+// Renderiza Markdown do Resumo Detalhado de forma segura (XSS-safe)
 function formatSummaryHTML(rawText = "") {
-  const safe = escapeHTML(rawText);
+  const safe = escapeHTML(rawText).replace(/\r\n/g, "\n");
   return safe
-    .replace(/^###\s+(.+)$/gm, '<h5 class="text-sm font-bold text-way-900 mt-3 mb-1">$1</h5>')
-    .replace(/^##\s+(.+)$/gm, '<h4 class="text-base font-extrabold text-way-950 mt-4 mb-1.5 pb-1 border-b border-way-200">$1</h4>')
-    .replace(/^#\s+(.+)$/gm, '<h3 class="text-base font-extrabold text-way-950 mt-4 mb-2">$1</h3>')
-    .replace(/\*\*([^*\n]+)\*\*/g, '<strong class="font-bold text-way-950">$1</strong>');
+    .replace(/^---$/gm, '<hr class="my-4 border-way-200" />')
+    .replace(/^####\s+(.+)$/gm, '<h6 class="text-xs font-bold uppercase tracking-wide text-way-800 mt-3 mb-1">$1</h6>')
+    .replace(/^###\s+(.+)$/gm, '<h5 class="text-sm font-bold text-way-900 mt-4 mb-1">$1</h5>')
+    .replace(/^##\s+(.+)$/gm, '<h4 class="text-base font-extrabold text-way-950 mt-5 mb-2 pb-1 border-b border-way-200">$1</h4>')
+    .replace(/^#\s+(.+)$/gm, '<h3 class="text-lg font-extrabold text-way-950 mt-4 mb-2">$1</h3>')
+    .replace(/^&gt;\s+(.+)$/gm, '<blockquote class="border-l-4 border-way-500 bg-white/80 pl-3 py-1.5 my-2 text-way-900 italic rounded-r-lg">$1</blockquote>')
+    .replace(/^\s*[-*]\s+(.+)$/gm, '<div class="flex items-start gap-2 my-1"><span class="text-way-600 font-bold mt-0.5">•</span><span class="flex-1">$1</span></div>')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong class="font-bold text-way-950">$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em class="italic text-slate-800">$2</em>');
 }
 
 function slugifyFileName(str = "podcast-way") {
@@ -919,7 +924,7 @@ function renderDashboard() {
   if (step < 3) {
     nextStepBody.innerHTML = `
       <p class="text-xs font-semibold text-way-700 uppercase">Bloco ${step + 1} de 3 · Conteúdo Novo</p>
-      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere o guia detalhado + podcast + 10 flashcards, leia o PDF e registre suas questões.</p>
+      <p class="text-sm text-slate-700">Siga o fluxo de <strong>Estudo Reverso</strong>: gere o guia detalhado + podcast (opcional) + 10 flashcards, leia o PDF e registre suas questões.</p>
     `;
   } else {
     const nextQueue = state.userData.reviewQueue?.[0];
@@ -1131,9 +1136,13 @@ function renderStudyPrepPreview() {
       <div class="flex items-center justify-between flex-wrap gap-2">
         <span class="font-bold text-way-900">Estudo Reverso pronto · ${rs.flashcards?.length || 0} flashcards</span>
         <div class="flex items-center gap-2">
-          <button type="button" id="btn-quick-open-podcast" class="px-2.5 py-1 rounded-lg bg-way-600 text-white text-[11px] font-semibold hover:bg-way-700">
-            Ouvir Podcast
-          </button>
+          ${
+            rs.audioScript
+              ? `<button type="button" id="btn-quick-open-podcast" class="px-2.5 py-1 rounded-lg bg-way-600 text-white text-[11px] font-semibold hover:bg-way-700">
+                   Ouvir Podcast
+                 </button>`
+              : ""
+          }
           <button type="button" id="btn-quick-open-fc" class="px-2.5 py-1 rounded-lg bg-white border border-way-200 text-way-800 text-[11px] font-semibold hover:bg-way-100">
             Abrir Flashcards
           </button>
@@ -1721,7 +1730,7 @@ ${rawText.slice(0, 28000)}`;
 }
 
 // ==========================================================================
-// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO & PODCAST MULTI-SPEAKER TTS (6+ MIN)
+// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO (2 CHAMADAS) & PODCAST (OPCIONAL)
 // ==========================================================================
 async function extractTextFromPDF(file) {
   if (!window.pdfjsLib) {
@@ -1741,9 +1750,17 @@ async function extractTextFromPDF(file) {
   return fullText.trim();
 }
 
-// --- Chamada de Texto (gemini-3.5-flash-lite) ---
-async function callGeminiAPI(prompt, apiKey) {
+// --- Chamada de Texto (gemini-3.5-flash-lite — suporta Markdown puro ou JSON) ---
+async function callGeminiAPI(prompt, apiKey, { responseMimeType = "application/json", temperature = 0.45, maxOutputTokens = 8192 } = {}) {
   const url = `${GEMINI_TEXT_ENDPOINT}?key=${encodeURIComponent(apiKey)}`;
+
+  const generationConfig = {
+    temperature,
+    maxOutputTokens
+  };
+  if (responseMimeType) {
+    generationConfig.responseMimeType = responseMimeType;
+  }
 
   let response;
   try {
@@ -1752,11 +1769,7 @@ async function callGeminiAPI(prompt, apiKey) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.45,
-          maxOutputTokens: 8192,
-          responseMimeType: "application/json"
-        }
+        generationConfig
       })
     });
   } catch (networkErr) {
@@ -1801,8 +1814,25 @@ async function callGeminiAPI(prompt, apiKey) {
   return text;
 }
 
+async function callGeminiMarkdown(prompt, apiKey) {
+  const raw = await callGeminiAPI(prompt, apiKey, {
+    responseMimeType: "text/plain",
+    temperature: 0.45,
+    maxOutputTokens: 8192
+  });
+  return raw
+    .replace(/^```markdown\s*/i, "")
+    .replace(/^```md\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+}
+
 async function callGeminiJSON(prompt, apiKey) {
-  const raw = await callGeminiAPI(prompt, apiKey);
+  const raw = await callGeminiAPI(prompt, apiKey, {
+    responseMimeType: "application/json",
+    temperature: 0.45,
+    maxOutputTokens: 8192
+  });
   const cleaned = raw
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
@@ -1872,7 +1902,6 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
     }
   }
 
-  // Fallback caso o roteiro não tenha rótulos explícitos
   if (parts.length === 0 && lines.length > 0) {
     lines.forEach((line, idx) => {
       const speaker = idx % 2 === 0 ? PODCAST_SPEAKER_1 : PODCAST_SPEAKER_2;
@@ -1888,7 +1917,7 @@ function parseDialogueToMultiSpeakerParts(dialogueScript = "") {
   return parts;
 }
 
-// Divide as falas em 3 blocos equilibrados (ou mais se passar de 30 falas, com 8 a 10 falas por bloco)
+// Divide as falas em 3 blocos equilibrados (8 a 10 falas por bloco)
 function splitPartsIntoBlocks(parts, targetBlocks = 3, maxPartsPerBlock = 10) {
   if (parts.length <= 1) return [parts];
 
@@ -2019,7 +2048,6 @@ function concatenatePcmChunksToWavBlob(chunks) {
   const { sampleRate, numChannels, bitsPerSample } = chunks[0];
   const bytesPerSample = Math.max(1, bitsPerSample / 8);
   const blockAlign = numChannels * bytesPerSample;
-  // Pausa sutil de 150ms entre blocos para transição natural
   const silenceBytesLength = Math.floor(sampleRate * 0.15) * blockAlign;
 
   let totalLength = 0;
@@ -2213,7 +2241,7 @@ function attachPodcastBlobToPlayer(blob, topicName = "podcast-way") {
   }
 }
 
-function resetPodcastPlayerUI(message = "Áudio ainda não sintetizado para este roteiro. Clique em 'Gerar / Regerar Áudio'.") {
+function resetPodcastPlayerUI(message = "Áudio ainda não sintetizado para este tópico.") {
   if (state.podcast.currentObjectUrl) {
     URL.revokeObjectURL(state.podcast.currentObjectUrl);
     state.podcast.currentObjectUrl = null;
@@ -2272,7 +2300,7 @@ Por favor, com base nas fontes anexadas neste caderno do Gemini Notebook:
     showToast("Abrindo Gemini Notebook...", "info");
   }
 
-  const targetUrl = subject.notebookUrl || "[https://notebooklm.google.com/](https://notebooklm.google.com/)";
+  const targetUrl = subject.notebookUrl || "https://notebooklm.google.com/";
   window.open(targetUrl, "_blank", "noopener,noreferrer");
 }
 
@@ -2315,15 +2343,18 @@ async function loadSavedReverseStudy() {
   const cached = await loadPodcastBlobFromDB(key);
   if (cached?.blob) {
     attachPodcastBlobToPlayer(cached.blob, topic.name);
-  } else {
+  } else if (topic.reverseStudy.audioScript) {
     resetPodcastPlayerUI("Roteiro salvo! Clique em 'Gerar / Regerar Áudio' para sintetizar o podcast com 2 narradores.");
+  } else {
+    resetPodcastPlayerUI("Podcast não gerado para este tópico. Marque 'Gerar também o áudio do Podcast' e processe novamente quando desejar.");
   }
 }
 
 function renderReverseStudyOutput(rs) {
   $("rev-results-wrapper").classList.remove("hidden");
   $("rev-summary-output").innerHTML = formatSummaryHTML(rs.summary || "");
-  $("rev-audio-script-output").textContent = rs.audioScript || "";
+  $("rev-audio-script-output").textContent =
+    rs.audioScript || "Nenhum roteiro de podcast foi gerado (opção de podcast desmarcada).";
   state.tts.script = rs.audioScript || rs.summary || "";
 
   const fcGrid = $("rev-flashcards-grid");
@@ -2358,6 +2389,7 @@ function cleanScriptForWebSpeech(script = "") {
   return String(script)
     .replace(/\|[^|]+\|/g, "")
     .replace(/Apresentador\s*[12]\s*:/gi, "")
+    .replace(/[#*_>`]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -2369,7 +2401,7 @@ function speakText(text, rate = 1) {
   }
   const cleanText = cleanScriptForWebSpeech(text);
   if (!cleanText) {
-    showToast("Nenhum roteiro de áudio disponível.", "warning");
+    showToast("Nenhum texto disponível para leitura.", "warning");
     return;
   }
 
@@ -2478,7 +2510,7 @@ function setupNotebookEvents() {
     }
   });
 
-  // Gerar Estudo Reverso Completo (Guia Detalhado + Podcast 6+ min + 10 Flashcards)
+  // Gerar Estudo Reverso em 2 Chamadas Separadas + Controle da Caixinha do Podcast
   $("btn-process-reverse-study")?.addEventListener("click", async () => {
     const apiKey = state.userData?.settings?.geminiApiKey?.trim();
     if (!apiKey) {
@@ -2489,6 +2521,7 @@ function setupNotebookEvents() {
     const sId = $("rev-subject-select").value;
     const tId = $("rev-topic-select").value;
     const sourceText = $("rev-text-input").value.trim();
+    const shouldGeneratePodcast = Boolean($("rev-generate-podcast-checkbox")?.checked);
 
     if (!sId || !tId) {
       showToast("Selecione a matéria e o tópico de destino.", "warning");
@@ -2505,52 +2538,101 @@ function setupNotebookEvents() {
 
     const btn = $("btn-process-reverse-study");
     btn.disabled = true;
-    btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Gerando Guia Detalhado, Roteiro do Podcast (6+ min) e 10 Flashcards...</span>`;
-    refreshIcons();
 
     try {
-      const prompt = `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
+      // =====================================================================
+      // CHAMADA 1 (MARKDOWN PURO): RESUMO 5x MAIS DETALHADO (1.200 a 2.000 palavras)
+      // =====================================================================
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Etapa 1/2: Escrevendo Resumo Detalhado (1.200–2.000 palavras)...</span>`;
+      refreshIcons();
+
+      const summaryPrompt = `Você é um professor especialista e mentor de estudos de alto nível.
 Matéria: ${subj.name}
 Tópico: ${topic.name}
 
-Com base no material abaixo, gere em Português do Brasil um pacote completo de estudo:
+Com base no material enviado abaixo, escreva em Português do Brasil (em formato **Markdown puro**, NÃO retorne JSON) um **guia de estudos completo, profundo e extremamente didático**.
 
-1. "summary": Um guia de estudos extenso, aprofundado e didático, com extensão obrigatória entre 600 e 900 palavras (NÃO seja superficial nem breve demais).
-   - ESTRUTURA: organize em tópicos principais usando "## Título do Tópico" e subtópicos usando "### Subtítulo" com listas claras e parágrafos bem explicados.
-   - PROFUNDIDADE: explique cada conceito-chave em detalhes, apresente regras, exceções, relações entre ideias e inclua exemplos práticos claros (do cotidiano ou aplicados a questões de prova).
-   - DESTAQUES: destaque todas as **palavras-chave**, termos técnicos e conceitos centrais usando **negrito**.
-   - BLOCO FINAL OBRIGATÓRIO: encerre o resumo com a seção "## Pontos que mais caem em prova / Atenção", listando pegadinhas recorrentes, distinções que confundem candidatos e detalhes de alta incidência em provas.
+REQUISITOS OBRIGATÓRIOS:
+1. EXTENSÃO: escreva entre **1.200 e 2.000 palavras**. Desenvolva cada ponto com profundidade real — NÃO resuma demais e NÃO corte explicações.
+2. ESTRUTURA ORGANIZADA:
+   - Use títulos principais com "##" para cada grande tema do material e subtópicos com "###" para detalhamentos.
+   - Use listas com "-" para organizar regras, características, classificações, etapas e exceções.
+   - Destaque **palavras-chave**, termos técnicos, definições e conceitos centrais em **negrito**.
+3. DIDÁTICA E EXEMPLOS PRÁTICOS:
+   - Explique com clareza o "porquê" e o "como" de cada conceito.
+   - Inclua **exemplos práticos concretos** (situações reais, casos aplicados ou exemplos no estilo de questões de prova) em cada tópico importante.
+   - Sempre que houver conceitos parecidos que costumam gerar confusão, faça uma comparação direta mostrando a diferença.
+4. BLOCO FINAL OBRIGATÓRIO:
+   - Encerre com a seção "## Pontos Mais Cobrados em Prova", listando detalhadamente pegadinhas recorrentes, exceções que derrubam candidatos, termos-chave para memorizar e um checklist rápido de revisão do assunto.
 
+MATERIAL BASE:
+${sourceText.slice(0, 28000)}`;
+
+      const detailedSummary = await callGeminiMarkdown(summaryPrompt, apiKey);
+
+      // =====================================================================
+      // CHAMADA 2 (JSON): 10 FLASHCARDS (+ ROTEIRO DO PODCAST SOMENTE SE MARCADO)
+      // =====================================================================
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>${
+        shouldGeneratePodcast
+          ? "Etapa 2/3: Gerando 10 Flashcards e Roteiro do Podcast (6+ min)..."
+          : "Etapa 2/2: Gerando os 10 Flashcards de fixação..."
+      }</span>`;
+      refreshIcons();
+
+      let jsonPrompt = "";
+      if (shouldGeneratePodcast) {
+        jsonPrompt = `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
+Matéria: ${subj.name}
+Tópico: ${topic.name}
+
+Com base no material abaixo, gere em Português do Brasil:
+
+1. "flashcards": Exatamente 10 flashcards de alta qualidade no formato { "q": "pergunta objetiva focada em prova", "a": "resposta direta, clara e completa" }.
 2. "audioScript": Um roteiro de podcast profundo, detalhado, envolvente e didático entre dois apresentadores ("${PODCAST_SPEAKER_1}" e "${PODCAST_SPEAKER_2}") sobre os pontos principais do material, pensado para durar no mínimo 6 minutos quando narrado.
    - EXTENSÃO OBRIGATÓRIA: escreva entre 950 e 1.100 palavras no total, distribuídas em 24 a 30 falas alternadas (cada fala com 30 a 55 palavras bem desenvolvidas). NÃO resuma demais.
    - CONTEÚDO DO DIÁLOGO: apresentem o tema com contexto, expliquem cada conceito-chave com profundidade, tragam exemplos práticos do dia a dia ou de prova, alertem sobre pegadinhas comuns e façam perguntas rápidas de fixação entre si com respostas explicadas.
    - FORMATO OBRIGATÓRIO: use EXATAMENTE os rótulos "${PODCAST_SPEAKER_1}:" e "${PODCAST_SPEAKER_2}:" no início de cada fala, sempre em linhas separadas.
    - NATURALIDADE: inclua reações curtas e naturais entre barras verticais durante o diálogo (ex: |aham|, |exato|, |faz sentido|, |boa|) para deixar a conversa fluida.
-   - Não use asteriscos, emojis, markdown ou marcações técnicas de som como [música] no roteiro de áudio.
-
-3. "flashcards": Exatamente 10 flashcards no formato { "q": "pergunta objetiva", "a": "resposta direta e completa" }.
+   - Não use asteriscos, emojis, markdown ou marcações técnicas de som como [música].
 
 Retorne APENAS um JSON válido neste formato exato:
 {
-  "summary": "## Visão Geral\\n...\\n## Pontos que mais caem em prova / Atenção\\n...",
-  "audioScript": "${PODCAST_SPEAKER_1}: ...\\n${PODCAST_SPEAKER_2}: ...",
   "flashcards": [
     { "q": "...", "a": "..." }
+  ],
+  "audioScript": "${PODCAST_SPEAKER_1}: ...\\n${PODCAST_SPEAKER_2}: ..."
+}
+
+MATERIAL BASE:
+${sourceText.slice(0, 28000)}`;
+      } else {
+        jsonPrompt = `Você é um mentor de estudos de alta performance aplicando o método de Estudo Reverso.
+Matéria: ${subj.name}
+Tópico: ${topic.name}
+
+Com base no material abaixo, gere em Português do Brasil exatamente 10 flashcards de alta qualidade focados nos conceitos mais cobrados em prova, regras e exceções.
+
+Retorne APENAS um JSON válido neste formato exato:
+{
+  "flashcards": [
+    { "q": "pergunta objetiva", "a": "resposta direta e completa" }
   ]
 }
 
 MATERIAL BASE:
 ${sourceText.slice(0, 28000)}`;
+      }
 
-      const result = await callGeminiJSON(prompt, apiKey);
-      if (!result.summary || !Array.isArray(result.flashcards)) {
-        throw new Error("A resposta da IA não continha os campos esperados (summary e flashcards).");
+      const jsonResult = await callGeminiJSON(jsonPrompt, apiKey);
+      if (!jsonResult || !Array.isArray(jsonResult.flashcards) || jsonResult.flashcards.length === 0) {
+        throw new Error("A resposta da IA não continha o array de flashcards esperado.");
       }
 
       topic.reverseStudy = {
-        summary: result.summary,
-        audioScript: result.audioScript || result.summary,
-        flashcards: result.flashcards.slice(0, 10),
+        summary: detailedSummary,
+        audioScript: shouldGeneratePodcast ? (jsonResult.audioScript || "") : "",
+        flashcards: jsonResult.flashcards.slice(0, 10),
         updatedAt: new Date().toISOString()
       };
 
@@ -2560,18 +2642,26 @@ ${sourceText.slice(0, 28000)}`;
       await saveUserData();
       renderReverseStudyOutput(topic.reverseStudy);
 
-      // Etapa 2: Sintetizar o Podcast em 3 blocos sequenciais e unir em 1 WAV contínuo
-      await synthesizeAndAttachPodcast(
-        sId,
-        tId,
-        topic.name,
-        topic.reverseStudy.audioScript,
-        apiKey,
-        (progressLabel) => {
-          btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>${escapeHTML(progressLabel)}</span>`;
-          refreshIcons();
-        }
-      );
+      // =====================================================================
+      // ETAPA 3 (OPCIONAL): SÍNTESE DO PODCAST NO GEMINI-3.8-FLASH-TTS
+      // =====================================================================
+      if (shouldGeneratePodcast && topic.reverseStudy.audioScript) {
+        await synthesizeAndAttachPodcast(
+          sId,
+          tId,
+          topic.name,
+          topic.reverseStudy.audioScript,
+          apiKey,
+          (progressLabel) => {
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Etapa 3/3: ${escapeHTML(progressLabel)}</span>`;
+            refreshIcons();
+          }
+        );
+      } else {
+        resetPodcastPlayerUI("Áudio do podcast pulado conforme sua escolha. Apenas Resumo Detalhado e 10 Flashcards foram gerados.");
+        switchReverseResultTab("summary");
+        showToast("Resumo Detalhado + 10 Flashcards gerados e salvos na nuvem!", "success");
+      }
     } catch (err) {
       console.error("Erro Gemini API (Estudo Reverso):", err);
       showToast(`Erro Gemini API: ${err.message}`, "error", 9500);
@@ -2594,10 +2684,10 @@ ${sourceText.slice(0, 28000)}`;
     const tId = $("rev-topic-select").value;
     const subj = state.userData.subjects.find((s) => s.id === sId);
     const topic = subj?.topics?.find((t) => t.id === tId);
-    const script = topic?.reverseStudy?.audioScript || state.tts.script;
+    const script = topic?.reverseStudy?.audioScript || "";
 
     if (!sId || !tId || !script) {
-      showToast("Gere primeiro o roteiro do Estudo Reverso para este tópico.", "warning");
+      showToast("Este tópico não possui roteiro de podcast salvo. Marque a caixinha do podcast e gere o Estudo Reverso.", "warning", 6000);
       return;
     }
 
