@@ -45,12 +45,13 @@ import {
 // COLE SEU FIREBASE CONFIG AQUI
 // ==========================================================================
 const firebaseConfig = {
-  apiKey: "SUA_FIREBASE_API_KEY",
-  authDomain: "SEU_PROJETO.firebaseapp.com",
-  projectId: "SEU_PROJETO",
-  storageBucket: "SEU_PROJETO.appspot.com",
-  messagingSenderId: "SEU_SENDER_ID",
-  appId: "SEU_APP_ID"
+  apiKey: "AIzaSyDL4wOzofQM2KTyQ6FxK48Han2KWY1cljE",
+  authDomain: "way-estudos.firebaseapp.com",
+  projectId: "way-estudos",
+  storageBucket: "way-estudos.firebasestorage.app",
+  messagingSenderId: "817802833930",
+  appId: "1:817802833930:web:07968ca736d2110c332ff3",
+  measurementId: "G-QSXH4THL1E"
 };
 
 // ==========================================================================
