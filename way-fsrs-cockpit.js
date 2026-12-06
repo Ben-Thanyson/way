@@ -1,5 +1,5 @@
 // ==========================================================================
-// WAY — MOTOR FSRS, REVISÃO AUTOMÁTICA POR %, DOMÍNIO (0-100) & COCKPIT
+// WAY — MOTOR FSRS, REVISÃO AUTOMÁTICA POR %, DOMÍNIO (0-100), KATEX & COCKPIT
 // ==========================================================================
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +15,26 @@ function escapeHTML(str = "") {
 
 function generateId(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// ==========================================================================
+// 0. HELPER DE RENDERIZAÇÃO KATEX (FÓRMULAS MATEMÁTICAS, FÍSICAS E QUÍMICAS)
+// ==========================================================================
+export function renderMath(element) {
+  if (!element || typeof window.renderMathInElement !== "function") return;
+  try {
+    window.renderMathInElement(element, {
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "$", right: "$", display: false },
+        { left: "\\(", right: "\\)", display: false },
+        { left: "\\[", right: "\\]", display: true }
+      ],
+      throwOnError: false
+    });
+  } catch (err) {
+    console.warn("Aviso ao renderizar fórmulas KaTeX:", err);
+  }
 }
 
 // ==========================================================================
@@ -47,7 +67,6 @@ function computeNextFsrs(prevState, rating, nowMs = Date.now()) {
   let intervalMs = 0;
 
   if (reps === 0 || !stability) {
-    // Primeira revisão do cartão
     if (r === 1) {
       stability = 0.2;
       difficulty = clamp(difficulty + 1.2, 1, 10);
@@ -70,7 +89,6 @@ function computeNextFsrs(prevState, rating, nowMs = Date.now()) {
       intervalMs = 6 * DAY_MS;
     }
   } else {
-    // Revisões subsequentes pela curva FSRS simplificada
     const elapsedDays = s0.lastReview
       ? Math.max(0.1, (nowMs - new Date(s0.lastReview).getTime()) / DAY_MS)
       : stability;
@@ -83,7 +101,7 @@ function computeNextFsrs(prevState, rating, nowMs = Date.now()) {
       intervalMs = 10 * MIN_MS;
     } else {
       reps += 1;
-      const diffFactor = (11 - difficulty) / 5; // 0.2 a 2.0
+      const diffFactor = (11 - difficulty) / 5;
       const recallBonus = 1 + (1 - retrievability) * 0.8;
 
       if (r === 2) {
@@ -153,7 +171,6 @@ export function collectAllFlashcards(userData, filterSubjectId = "all", onlyDue 
   subjects.forEach((subj) => {
     if (filterSubjectId !== "all" && subj.id !== filterSubjectId) return;
     (subj.topics || []).forEach((topic) => {
-      // Flashcards do Estudo Reverso
       const revCards = topic.reverseStudy?.flashcards || [];
       revCards.forEach((fc, idx) => {
         const item = {
@@ -171,7 +188,6 @@ export function collectAllFlashcards(userData, filterSubjectId = "all", onlyDue 
         if (!onlyDue || isCardDue(item, now)) list.push(item);
       });
 
-      // Flashcards criados a partir do Caderno de Erros ou manuais
       const customCards = topic.customFlashcards || [];
       customCards.forEach((fc, idx) => {
         const item = {
@@ -191,7 +207,6 @@ export function collectAllFlashcards(userData, filterSubjectId = "all", onlyDue 
     });
   });
 
-  // Ordena: vencidos mais antigos primeiro, depois novos
   list.sort((a, b) => {
     const da = a.fsrs?.due ? new Date(a.fsrs.due).getTime() : 0;
     const db = b.fsrs?.due ? new Date(b.fsrs.due).getTime() : 0;
@@ -263,10 +278,8 @@ export function computeTopicMastery(userData, subjectId, topic) {
     (e) => e.subjectId === subjectId && e.topicId === topic.id && !e.resolved
   ).length;
 
-  // Cálculo ponderado do Score (0–100)
   let score = 0;
   if (totalQuestions > 0) {
-    // 60% precisão + 20% volume/estudo + 20% flashcards/subtópicos
     const volumeFactor = Math.min(1, totalQuestions / 25);
     const studyPart = Math.min(100, studiedCount * 35);
     const extraPart =
@@ -284,7 +297,6 @@ export function computeTopicMastery(userData, subjectId, topic) {
     score = Math.round(Math.min(55, baseStudy + baseSub + baseFc));
   }
 
-  // Penalidade leve por erros pendentes não superados
   score = clamp(score - Math.min(15, pendingErrors * 3), 0, 100);
 
   let phase = "Novo";
@@ -362,7 +374,6 @@ export function getAutoReviewSchedule(userData) {
       const correct = topicLogs.reduce((a, b) => a + Number(b.correct || 0), 0);
       const accuracy = Math.round((correct / total) * 100);
 
-      // Data da última atividade (último registro de questão ou última revisão)
       const latestLogTime = topicLogs.reduce((maxT, l) => {
         const t = new Date(l.date).getTime();
         return t > maxT ? t : maxT;
@@ -372,8 +383,6 @@ export function getAutoReviewSchedule(userData) {
         : 0;
       const referenceTime = Math.max(latestLogTime, lastReviewedTime);
 
-      // Regra automática pela % de acerto:
-      // < 60% => 1 dia (24h) | 60-79% => 3 dias | >= 80% => 7 dias
       let intervalDays = 7;
       let level = "good";
       let levelLabel = "Manutenção (7d)";
@@ -409,7 +418,6 @@ export function getAutoReviewSchedule(userData) {
     });
   });
 
-  // Ordena: vencidos primeiro, depois menor % de acerto
   schedule.sort((a, b) => {
     if (a.isDue !== b.isDue) return a.isDue ? -1 : 1;
     if (a.accuracy !== b.accuracy) return a.accuracy - b.accuracy;
@@ -483,6 +491,8 @@ export function renderAutoReviewList(userData, containerEl, { onStudyTopic, onMa
       if (typeof onMarkReviewed === "function") onMarkReviewed(sId, tId);
     });
   });
+
+  renderMath(containerEl);
 }
 
 // ==========================================================================
@@ -642,6 +652,7 @@ function renderCockpitSubtopics() {
     )
     .join("");
 
+  renderMath(listEl);
   cockpitState.deps?.refreshIcons?.();
 }
 
@@ -707,6 +718,7 @@ function renderMindmap() {
     });
   });
 
+  renderMath(area);
   cockpitState.deps?.refreshIcons?.();
 }
 
@@ -828,7 +840,6 @@ export async function initCockpitModule(deps) {
 
   $("cockpit-qbank-url")?.addEventListener("input", updateQbankOpenLink);
 
-  // Adicionar subtópico
   $("cockpit-subtopic-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const { topic } = getActiveCockpitRefs();
@@ -843,7 +854,6 @@ export async function initCockpitModule(deps) {
     cockpitState.deps?.onDataChanged?.();
   });
 
-  // Marcar ou excluir subtópico
   $("cockpit-subtopics-list")?.addEventListener("click", async (e) => {
     const { topic } = getActiveCockpitRefs();
     if (!topic) return;
@@ -867,7 +877,6 @@ export async function initCockpitModule(deps) {
     }
   });
 
-  // Salvar relevância, link de questões e notas
   $("btn-cockpit-save-overview")?.addEventListener("click", async () => {
     const { topic } = getActiveCockpitRefs();
     if (!topic) return;
@@ -882,7 +891,6 @@ export async function initCockpitModule(deps) {
     cockpitState.deps?.showToast?.("Cockpit do tópico salvo na nuvem!", "success");
   });
 
-  // Mapa Mental
   $("mindmap-add-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const { topic } = getActiveCockpitRefs();
