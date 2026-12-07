@@ -827,7 +827,7 @@
               <div class="flex flex-wrap gap-2 border-b border-way-100 pb-3">
                 <button data-revtab="summary" class="rev-result-tab active px-4 py-2 rounded-xl text-xs font-semibold transition-all">1. Resumo Detalhado</button>
                 <button data-revtab="audio" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">2. Podcast (2 Narradores)</button>
-                <button data-revtab="flashcards" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">3. 10 Flashcards</button>
+                <button data-revtab="flashcards" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">3. 10 Flashcards (FSRS)</button>
               </div>
 
               <div id="rev-panel-summary" class="rev-result-panel">
@@ -905,8 +905,42 @@
                 </div>
               </div>
 
+              <!-- Painel 3: 10 Flashcards (Mesmo estilo e lógica FSRS da aba Revisões) -->
               <div id="rev-panel-flashcards" class="rev-result-panel hidden">
-                <div id="rev-flashcards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                <div id="rev-flashcard-stage" class="max-w-xl mx-auto space-y-4 py-2">
+                  <div id="rev-active-flashcard" class="flashcard-box min-h-[210px] p-6 rounded-3xl bg-way-50 border-2 border-way-200 flex flex-col items-center justify-center text-center cursor-pointer transition-all hover:shadow-md">
+                    <span id="rev-flashcard-side-badge" class="text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-way-200 text-way-900 mb-3">Pergunta</span>
+                    <p id="rev-flashcard-text" class="text-base sm:text-lg font-semibold text-way-950 leading-relaxed">
+                      Gere o Estudo Reverso para praticar os 10 flashcards aqui.
+                    </p>
+                    <span class="text-[11px] text-slate-400 mt-4">Toque para virar o cartão</span>
+                  </div>
+
+                  <div id="rev-fsrs-rating-bar" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button type="button" data-rev-fsrs="1" class="fsrs-btn fsrs-again py-2.5 px-3 rounded-xl text-xs font-bold flex flex-col items-center">
+                      <span>Errei</span>
+                      <span id="rev-fsrs-int-1" class="text-[10px] opacity-80 font-medium">10 min</span>
+                    </button>
+                    <button type="button" data-rev-fsrs="2" class="fsrs-btn fsrs-hard py-2.5 px-3 rounded-xl text-xs font-bold flex flex-col items-center">
+                      <span>Difícil</span>
+                      <span id="rev-fsrs-int-2" class="text-[10px] opacity-80 font-medium">1 dia</span>
+                    </button>
+                    <button type="button" data-rev-fsrs="3" class="fsrs-btn fsrs-good py-2.5 px-3 rounded-xl text-xs font-bold flex flex-col items-center">
+                      <span>Bom</span>
+                      <span id="rev-fsrs-int-3" class="text-[10px] opacity-80 font-medium">3 dias</span>
+                    </button>
+                    <button type="button" data-rev-fsrs="4" class="fsrs-btn fsrs-easy py-2.5 px-3 rounded-xl text-xs font-bold flex flex-col items-center">
+                      <span>Fácil</span>
+                      <span id="rev-fsrs-int-4" class="text-[10px] opacity-80 font-medium">6 dias</span>
+                    </button>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-3">
+                    <button id="btn-rev-fc-prev" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">Anterior</button>
+                    <span id="rev-flashcard-counter" class="text-xs font-semibold text-slate-500">0 / 0</span>
+                    <button id="btn-rev-fc-next" type="button" class="px-4 py-2 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold">Próximo</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1852,6 +1886,6 @@
   <audio id="way-audio-element" preload="metadata"></audio>
 
   <!-- Script Principal (ES Module) -->
-  <script type="module" src="app.js?=10"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
