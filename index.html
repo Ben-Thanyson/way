@@ -6,6 +6,13 @@
   <title>Way — Sua Jornada de Estudos</title>
   <meta name="description" content="Plataforma completa de organização e centralização de estudos Way. Foco, paz e constância em cada passo do caminho." />
 
+  <!-- Aplica o tema salvo imediatamente (evita flash branco ao carregar) -->
+  <script>
+    if (localStorage.getItem('way_theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
+
   <!-- Google Fonts: Plus Jakarta Sans (interface limpa) & Lora (diário/meditações) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,6 +22,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
+      darkMode: 'class',
       theme: {
         extend: {
           fontFamily: {
@@ -347,6 +355,11 @@
             <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-way-600"></i>
             <span class="hidden lg:inline">Meu Drive</span>
           </a>
+
+          <!-- Botão Modo Escuro / Claro -->
+          <button id="btn-toggle-theme" type="button" class="p-2 rounded-xl bg-way-50 hover:bg-way-100 text-way-700 border border-way-100 transition-colors" title="Alternar Modo Escuro / Claro" aria-label="Alternar Modo Escuro">
+            <i data-lucide="moon" class="w-4 h-4"></i>
+          </button>
 
           <!-- Botão Playlist -->
           <button id="btn-open-music-drawer" class="p-2 rounded-xl bg-way-50 hover:bg-way-100 text-way-700 border border-way-100 transition-colors" title="Ambiente Sonoro (Playlist Local)">
@@ -830,10 +843,19 @@
                 <button data-revtab="flashcards" class="rev-result-tab px-4 py-2 rounded-xl text-xs font-semibold transition-all">3. 10 Flashcards (FSRS)</button>
               </div>
 
-              <div id="rev-panel-summary" class="rev-result-panel">
+              <!-- Painel 1: Resumo Detalhado + Botão Baixar PDF -->
+              <div id="rev-panel-summary" class="rev-result-panel space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-xs text-slate-500">Guia formatado com suporte a fórmulas KaTeX.</p>
+                  <button id="btn-download-summary-pdf" type="button" class="px-3.5 py-2 rounded-xl bg-way-600 hover:bg-way-700 text-white text-xs font-semibold shadow-xs transition-colors inline-flex items-center gap-1.5">
+                    <i data-lucide="file-down" class="w-4 h-4"></i>
+                    <span>Baixar Resumo em PDF</span>
+                  </button>
+                </div>
                 <div id="rev-summary-output" class="prose prose-sm max-w-none bg-way-50/60 border border-way-100 rounded-2xl p-5 text-slate-700 whitespace-pre-line leading-relaxed"></div>
               </div>
 
+              <!-- Painel 2: Podcast -->
               <div id="rev-panel-audio" class="rev-result-panel hidden space-y-4">
                 <div class="p-5 rounded-2xl bg-way-50 border border-way-200 space-y-4">
                   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1882,10 +1904,15 @@
     </div>
   </div>
 
+  <!-- =====================================================================
+       ÁREA DEDICADA DE EXPORTAÇÃO PARA PDF (IMPRESSÃO VETORIAL A4)
+  ===================================================================== -->
+  <div id="way-print-area" class="hidden"></div>
+
   <!-- Elemento de Áudio Nativo -->
   <audio id="way-audio-element" preload="metadata"></audio>
 
   <!-- Script Principal (ES Module) -->
-  <script type="module" src="app.js?=11"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
