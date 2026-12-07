@@ -984,18 +984,23 @@ html.dark .way-dot-grid {
 }
 
 /* ==========================================================================
-   EXPORTAÇÃO DO RESUMO EM PDF (@MEDIA PRINT — A4 VETORIAL COM KATEX)
+   EXPORTAÇÃO DO RESUMO EM PDF (@MEDIA PRINT — A4 RETRATO COM KATEX)
    ========================================================================== */
 
 @media print {
   @page {
-    size: A4;
-    margin: 16mm 15mm;
+    size: A4 portrait;
+    margin: 15mm 16mm;
   }
 
   html,
   html.dark,
   body {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
@@ -1004,7 +1009,7 @@ html.dark .way-dot-grid {
     print-color-adjust: exact !important;
   }
 
-  /* Oculta toda a interface da plataforma e exibe apenas a folha de PDF */
+  /* Oculta toda a interface da plataforma e exibe apenas a folha A4 */
   body > *:not(#way-print-area) {
     display: none !important;
   }
@@ -1012,69 +1017,132 @@ html.dark .way-dot-grid {
   #way-print-area {
     display: block !important;
     width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #1e293b !important;
   }
 
-  .way-print-header {
-    border-bottom: 2px solid #2b794d;
+  /* Sobrescreve qualquer regra do Modo Escuro dentro do PDF (alta especificidade via ID) */
+  #way-print-area *,
+  html.dark #way-print-area * {
+    color: #1e293b !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  #way-print-area .way-print-header {
+    border-bottom: 2px solid #2b794d !important;
     padding-bottom: 10px;
-    margin-bottom: 18px;
+    margin-bottom: 14px;
   }
 
-  .way-print-brand {
-    font-size: 11px;
+  #way-print-area .way-print-brand,
+  html.dark #way-print-area .way-print-brand {
+    font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #2b794d;
+    color: #2b794d !important;
   }
 
-  .way-print-title {
-    font-size: 22px;
+  #way-print-area .way-print-title,
+  html.dark #way-print-area .way-print-title {
+    font-size: 20px;
     font-weight: 800;
-    color: #0e2418;
-    margin: 4px 0 2px;
-    line-height: 1.2;
-  }
-
-  .way-print-meta {
-    font-size: 11px;
-    color: #475569;
-  }
-
-  .way-print-body {
-    font-size: 11.5pt;
-    line-height: 1.6;
-    color: #1e293b;
-    white-space: pre-line;
-  }
-
-  .way-print-body h3,
-  .way-print-body h4,
-  .way-print-body h5,
-  .way-print-body h6 {
     color: #0e2418 !important;
+    margin: 4px 0 3px;
+    line-height: 1.25;
+  }
+
+  #way-print-area .way-print-meta,
+  html.dark #way-print-area .way-print-meta {
+    font-size: 10.5px;
+    color: #475569 !important;
+  }
+
+  #way-print-area .way-print-body {
+    font-size: 10.5pt;
+    line-height: 1.5;
+    white-space: pre-line;
+    text-align: left;
+  }
+
+  #way-print-area .way-print-body h3,
+  #way-print-area .way-print-body h4,
+  #way-print-area .way-print-body h5,
+  #way-print-area .way-print-body h6,
+  html.dark #way-print-area .way-print-body h3,
+  html.dark #way-print-area .way-print-body h4,
+  html.dark #way-print-area .way-print-body h5,
+  html.dark #way-print-area .way-print-body h6 {
+    color: #0e2418 !important;
+    margin-top: 14px !important;
+    margin-bottom: 4px !important;
     page-break-after: avoid;
     break-after: avoid;
   }
 
-  .way-print-body blockquote,
-  .way-print-body .katex-display {
+  #way-print-area .way-print-body h4 {
+    font-size: 13pt !important;
+    border-bottom: 1px solid #c3e4ce !important;
+    padding-bottom: 3px !important;
+  }
+
+  #way-print-area .way-print-body h5 {
+    font-size: 11.5pt !important;
+    color: #1f4d34 !important;
+  }
+
+  #way-print-area .way-print-body strong,
+  html.dark #way-print-area .way-print-body strong,
+  #way-print-area .way-print-meta strong,
+  html.dark #way-print-area .way-print-meta strong {
+    color: #0f172a !important;
+    font-weight: 700 !important;
+  }
+
+  #way-print-area .way-print-body em,
+  html.dark #way-print-area .way-print-body em {
+    color: #334155 !important;
+  }
+
+  #way-print-area .way-print-body blockquote,
+  html.dark #way-print-area .way-print-body blockquote {
+    background-color: #f2f9f4 !important;
+    border-left: 3.5px solid #2b794d !important;
+    color: #1a402c !important;
+    padding: 6px 10px !important;
+    margin: 8px 0 !important;
     page-break-inside: avoid;
     break-inside: avoid;
   }
 
-  .way-print-body strong {
+  #way-print-area .way-print-body .text-way-600,
+  html.dark #way-print-area .way-print-body .text-way-600 {
+    color: #2b794d !important;
+  }
+
+  #way-print-area .way-print-body .katex,
+  #way-print-area .way-print-body .katex *,
+  html.dark #way-print-area .way-print-body .katex,
+  html.dark #way-print-area .way-print-body .katex * {
     color: #0f172a !important;
   }
 
-  .way-print-footer {
-    margin-top: 24px;
+  #way-print-area .way-print-body .katex-display {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    margin: 8px 0 !important;
+  }
+
+  #way-print-area .way-print-footer,
+  html.dark #way-print-area .way-print-footer {
+    margin-top: 20px;
     padding-top: 8px;
-    border-top: 1px solid #cbd5e1;
-    font-size: 9.5px;
-    color: #64748b;
+    border-top: 1px solid #cbd5e1 !important;
+    font-size: 9px;
+    color: #64748b !important;
     text-align: center;
   }
 }
