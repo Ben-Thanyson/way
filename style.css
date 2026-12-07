@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WAY — ESTILOS PERSONALIZADOS (ATMOSFERA DE PAZ, FOCO E CONSTÂNCIA)
+   WAY — ESTILOS PERSONALIZADOS (MODO CLARO, MODO ESCURO & EXPORTAÇÃO PDF)
    ========================================================================== */
 
 :root {
@@ -34,6 +34,7 @@ body {
     radial-gradient(circle at 100% 100%, rgba(195, 228, 206, 0.22) 0%, transparent 45%);
   background-attachment: fixed;
   min-height: 100vh;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Barra de rolagem discreta e harmônica */
@@ -121,7 +122,7 @@ body {
   border: 1px solid var(--way-border);
   border-radius: var(--way-radius-card);
   box-shadow: var(--way-shadow-soft);
-  transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
 }
 
 .way-card:hover {
@@ -588,6 +589,494 @@ input[type="range"] {
 .playlist-item.playing {
   background-color: var(--way-100);
   border-color: var(--way-400);
+}
+
+/* ==========================================================================
+   MODO ESCURO (VERDE-FLORESTA NOTURNO — CONFORTO VISUAL PARA ESTUDOS)
+   ========================================================================== */
+
+html.dark {
+  color-scheme: dark;
+  --way-surface: #121f18;
+  --way-border: #20362a;
+  --way-shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.55);
+  --way-shadow-hover: 0 16px 38px -14px rgba(0, 0, 0, 0.7);
+}
+
+html.dark body {
+  background-color: #0b1410;
+  background-image:
+    radial-gradient(circle at 0% 0%, rgba(59, 150, 97, 0.14) 0%, transparent 40%),
+    radial-gradient(circle at 100% 100%, rgba(43, 121, 77, 0.12) 0%, transparent 45%);
+  color: #e2eee6;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0b1410;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #22392c;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3b9661;
+}
+
+html.dark #app-loading,
+html.dark #app-shell {
+  background-color: #0b1410;
+}
+
+html.dark .way-auth-bg {
+  background:
+    radial-gradient(circle at 15% 20%, rgba(59, 150, 97, 0.18) 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(43, 121, 77, 0.14) 0%, transparent 48%),
+    linear-gradient(135deg, #0b1410 0%, #101e17 50%, #0d1812 100%);
+}
+
+/* Superfícies principais (Sidebar, Header, Cards, Modais, Gaveta) */
+html.dark #sidebar,
+html.dark #music-drawer,
+html.dark .way-card,
+html.dark #topic-cockpit-modal > div,
+html.dark #flash-review-modal > div,
+html.dark #edital-modal > div,
+html.dark #subject-modal > form,
+html.dark #topic-modal > form,
+html.dark #auth-screen > div {
+  background-color: #121f18 !important;
+  border-color: #20362a !important;
+  color: #e2eee6;
+}
+
+html.dark header {
+  background-color: rgba(18, 31, 24, 0.88) !important;
+  border-color: #20362a !important;
+}
+
+/* Sub-superfícies suaves */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80 {
+  background-color: #16261e !important;
+}
+
+html.dark .bg-way-50,
+html.dark .bg-way-50\/80,
+html.dark .bg-way-50\/70,
+html.dark .bg-way-50\/60,
+html.dark .bg-way-50\/50,
+html.dark .bg-way-50\/40,
+html.dark .bg-way-50\/30,
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/50 {
+  background-color: #182a21 !important;
+}
+
+html.dark .bg-way-100,
+html.dark .bg-slate-100 {
+  background-color: #1d3428 !important;
+}
+
+html.dark .bg-way-200,
+html.dark .bg-way-200\/70,
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/80,
+html.dark .bg-slate-200\/70 {
+  background-color: #244031 !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/30 {
+  background-color: rgba(217, 119, 6, 0.14) !important;
+}
+
+html.dark .bg-amber-100 {
+  background-color: rgba(217, 119, 6, 0.24) !important;
+}
+
+html.dark .bg-red-50,
+html.dark .bg-red-50\/60 {
+  background-color: rgba(220, 38, 38, 0.14) !important;
+}
+
+html.dark .bg-red-100 {
+  background-color: rgba(220, 38, 38, 0.24) !important;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .bg-teal-50 {
+  background-color: rgba(20, 184, 166, 0.14) !important;
+}
+
+html.dark .from-way-50 {
+  --tw-gradient-from: #182a21 !important;
+}
+
+html.dark .to-white {
+  --tw-gradient-to: #121f18 !important;
+}
+
+/* Bordas no Modo Escuro */
+html.dark .border-way-100,
+html.dark .border-way-100\/80,
+html.dark .border-way-200,
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/60 {
+  border-color: #243d2f !important;
+}
+
+html.dark .border-amber-100,
+html.dark .border-amber-200,
+html.dark .border-amber-200\/70 {
+  border-color: rgba(217, 119, 6, 0.35) !important;
+}
+
+html.dark .border-red-100,
+html.dark .border-red-200,
+html.dark .border-red-200\/70 {
+  border-color: rgba(220, 38, 38, 0.35) !important;
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #20362a !important;
+}
+
+/* Tipografia no Modo Escuro */
+html.dark .text-way-950,
+html.dark .text-way-900,
+html.dark .text-slate-800 {
+  color: #edf7f0 !important;
+}
+
+html.dark .text-way-800,
+html.dark .text-way-700 {
+  color: #8fd3a8 !important;
+}
+
+html.dark .text-slate-700 {
+  color: #c8dcd0 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #a6c0b0 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #84a391 !important;
+}
+
+html.dark .text-slate-400 {
+  color: #6b8a78 !important;
+}
+
+html.dark .text-amber-800,
+html.dark .text-amber-700,
+html.dark .text-amber-900 {
+  color: #fbbf24 !important;
+}
+
+html.dark .text-red-700,
+html.dark .text-red-600 {
+  color: #f87171 !important;
+}
+
+html.dark .text-emerald-800 {
+  color: #6ee7b7 !important;
+}
+
+/* Inputs, Selects e Textareas no Modo Escuro */
+html.dark .way-input,
+html.dark input[type="text"],
+html.dark input[type="email"],
+html.dark input[type="password"],
+html.dark input[type="url"],
+html.dark input[type="number"],
+html.dark select,
+html.dark textarea {
+  background-color: #0e1913 !important;
+  border-color: #264233 !important;
+  color: #edf7f0 !important;
+}
+
+html.dark .way-input::placeholder,
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #62806e !important;
+}
+
+html.dark .way-input:focus {
+  background-color: #112018 !important;
+  border-color: #3b9661 !important;
+}
+
+/* Navegação, Abas, Pills e Componentes Específicos */
+html.dark .nav-item {
+  color: #a6c0b0;
+}
+
+html.dark .nav-item:hover {
+  background-color: #182a21;
+  color: #edf7f0;
+}
+
+html.dark .nav-item.active {
+  background-color: #1e382b;
+  color: #95cfab;
+}
+
+html.dark .auth-tab.active {
+  background-color: #1d3428;
+  color: #edf7f0;
+}
+
+html.dark .rev-result-tab,
+html.dark .spiritual-subtab,
+html.dark .cockpit-tab,
+html.dark .pdf-tool-btn,
+html.dark .cockpit-draw-btn {
+  background-color: #16261e;
+  color: #b4cbbe;
+  border-color: #243d2f;
+}
+
+html.dark .rev-result-tab:hover,
+html.dark .spiritual-subtab:hover,
+html.dark .cockpit-tab:hover,
+html.dark .pdf-tool-btn:hover,
+html.dark .cockpit-draw-btn:hover {
+  background-color: #1f362a;
+  color: #edf7f0;
+}
+
+html.dark .rev-result-tab.active,
+html.dark .spiritual-subtab.active,
+html.dark .cockpit-tab.active,
+html.dark .pdf-tool-btn.active,
+html.dark .cockpit-draw-btn.active {
+  background-color: #2b794d;
+  color: #ffffff;
+  border-color: #3b9661;
+}
+
+html.dark .cycle-dot,
+html.dark .cycle-pill {
+  background-color: #16261e;
+  color: #9cb8a8;
+  border-color: #264233;
+}
+
+html.dark .cycle-dot.current,
+html.dark .cycle-pill.completed {
+  background-color: #1e382b;
+  color: #95cfab;
+  border-color: #3b9661;
+}
+
+html.dark .flashcard-box {
+  background-color: #16261e;
+  border-color: #284636;
+}
+
+html.dark .flashcard-box.flipped {
+  background-color: #122019;
+  border-color: #3b9661;
+}
+
+html.dark .fsrs-again {
+  background-color: rgba(220, 38, 38, 0.16);
+  color: #fca5a5;
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+html.dark .fsrs-hard {
+  background-color: rgba(217, 119, 6, 0.16);
+  color: #fcd34d;
+  border-color: rgba(217, 119, 6, 0.35);
+}
+
+html.dark .fsrs-good {
+  background-color: rgba(59, 150, 97, 0.22);
+  color: #95cfab;
+  border-color: rgba(59, 150, 97, 0.42);
+}
+
+html.dark .fsrs-easy {
+  background-color: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border-color: rgba(16, 185, 129, 0.38);
+}
+
+html.dark .phase-novo {
+  background-color: #1f2e26;
+  color: #9cb8a8;
+}
+
+html.dark .phase-descoberta {
+  background-color: rgba(217, 119, 6, 0.2);
+  color: #fcd34d;
+}
+
+html.dark .phase-consolidacao {
+  background-color: rgba(14, 165, 233, 0.2);
+  color: #7dd3fc;
+}
+
+html.dark .phase-dominado {
+  background-color: rgba(59, 150, 97, 0.25);
+  color: #95cfab;
+}
+
+html.dark .mindmap-node,
+html.dark .achievement-card,
+html.dark .toast-item {
+  background-color: #16261e;
+  border-color: #243d2f;
+  color: #e2eee6;
+}
+
+html.dark .achievement-card.unlocked {
+  background: linear-gradient(180deg, #16261e 0%, #1c3327 100%);
+  border-color: #3b9661;
+}
+
+html.dark .achievement-card.locked {
+  background-color: #0f1a14;
+}
+
+html.dark .stats-bar-track {
+  background-color: #0e1913;
+  border-color: #20362a;
+}
+
+html.dark .toast-success {
+  color: #d1fae5;
+}
+
+html.dark .toast-error {
+  color: #fecaca;
+}
+
+html.dark .toast-warning {
+  color: #fde68a;
+}
+
+html.dark .toast-info {
+  color: #99f6e4;
+}
+
+/* Mantém fundo claro no canvas de desenho à mão livre e no palco PDF */
+html.dark #pdf-canvas-stage,
+html.dark .way-dot-grid {
+  background-color: #ffffff !important;
+}
+
+/* ==========================================================================
+   EXPORTAÇÃO DO RESUMO EM PDF (@MEDIA PRINT — A4 VETORIAL COM KATEX)
+   ========================================================================== */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 15mm;
+  }
+
+  html,
+  html.dark,
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Oculta toda a interface da plataforma e exibe apenas a folha de PDF */
+  body > *:not(#way-print-area) {
+    display: none !important;
+  }
+
+  #way-print-area {
+    display: block !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .way-print-header {
+    border-bottom: 2px solid #2b794d;
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+  }
+
+  .way-print-brand {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #2b794d;
+  }
+
+  .way-print-title {
+    font-size: 22px;
+    font-weight: 800;
+    color: #0e2418;
+    margin: 4px 0 2px;
+    line-height: 1.2;
+  }
+
+  .way-print-meta {
+    font-size: 11px;
+    color: #475569;
+  }
+
+  .way-print-body {
+    font-size: 11.5pt;
+    line-height: 1.6;
+    color: #1e293b;
+    white-space: pre-line;
+  }
+
+  .way-print-body h3,
+  .way-print-body h4,
+  .way-print-body h5,
+  .way-print-body h6 {
+    color: #0e2418 !important;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
+
+  .way-print-body blockquote,
+  .way-print-body .katex-display {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+
+  .way-print-body strong {
+    color: #0f172a !important;
+  }
+
+  .way-print-footer {
+    margin-top: 24px;
+    padding-top: 8px;
+    border-top: 1px solid #cbd5e1;
+    font-size: 9.5px;
+    color: #64748b;
+    text-align: center;
+  }
 }
 
 /* ==========================================================================
