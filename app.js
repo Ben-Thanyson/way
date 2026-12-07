@@ -1,5 +1,5 @@
 // ==========================================================================
-// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — ES MODULES + KATEX + FSRS)
+// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — MODO ESCURO + PDF + KATEX)
 // ==========================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -392,6 +392,34 @@ function showToast(message, type = "info", duration = 4500) {
     toast.style.transition = "all 0.25s ease";
     setTimeout(() => toast.remove(), 260);
   }, duration);
+}
+
+// ==========================================================================
+// MODO ESCURO / CLARO (PERSISTENTE NO NAVEGADOR)
+// ==========================================================================
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.classList.toggle("dark", isDark);
+  localStorage.setItem("way_theme", isDark ? "dark" : "light");
+
+  const btn = $("btn-toggle-theme");
+  if (btn) {
+    btn.innerHTML = isDark
+      ? `<i data-lucide="sun" class="w-4 h-4 text-amber-400"></i>`
+      : `<i data-lucide="moon" class="w-4 h-4"></i>`;
+    btn.title = isDark ? "Mudar para Modo Claro" : "Mudar para Modo Escuro";
+    refreshIcons();
+  }
+}
+
+function setupThemeToggle() {
+  const saved = localStorage.getItem("way_theme") === "dark" ? "dark" : "light";
+  applyTheme(saved);
+
+  $("btn-toggle-theme")?.addEventListener("click", () => {
+    const isDarkNow = document.documentElement.classList.contains("dark");
+    applyTheme(isDarkNow ? "light" : "dark");
+  });
 }
 
 function calculateStreak(dailyMinutes = {}) {
@@ -1886,7 +1914,7 @@ ${rawText.slice(0, 28000)}`;
 }
 
 // ==========================================================================
-// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO (2 CHAMADAS + KATEX) & PODCAST
+// VIEW 4: GEMINI NOTEBOOK, ESTUDO REVERSO, EXPORTAR PDF & PODCAST
 // ==========================================================================
 async function extractTextFromPDF(file) {
   if (!window.pdfjsLib) {
@@ -2004,6 +2032,58 @@ async function callGeminiJSON(prompt, apiKey) {
     }
     throw new Error(`A resposta da IA não veio em JSON válido. Início recebido: "${cleaned.slice(0, 120)}..."`);
   }
+}
+
+// --- Exportar Resumo Detalhado em PDF (A4 Vetorial com KaTeX) ---
+function exportSummaryToPDF() {
+  const sId = $("rev-subject-select")?.value;
+  const tId = $("rev-topic-select")?.value;
+  const subj = (state.userData?.subjects || []).find((s) => s.id === sId);
+  const topic = subj?.topics?.find((t) => t.id === tId);
+  const summaryText = topic?.reverseStudy?.summary || "";
+
+  if (!summaryText.trim()) {
+    showToast("Nenhum resumo gerado para exportar em PDF.", "warning");
+    return;
+  }
+
+  const printArea = $("way-print-area");
+  if (!printArea) return;
+
+  const dateStr = new Date().toLocaleDateString("pt-BR");
+  const studentName = state.userData?.profile?.name || "Estudante Way";
+  const modalityLabel = MODALITY_LABELS[state.userData?.profile?.modality] || "Estudos";
+
+  printArea.innerHTML = `
+    <div class="way-print-header">
+      <div class="way-print-brand">Way · Guia de Estudo Reverso (${escapeHTML(modalityLabel)})</div>
+      <h1 class="way-print-title">${escapeHTML(topic.name)}</h1>
+      <div class="way-print-meta">
+        Matéria: <strong>${escapeHTML(subj.name)}</strong> &nbsp;·&nbsp; Estudante: ${escapeHTML(studentName)} &nbsp;·&nbsp; Gerado em ${dateStr}
+      </div>
+    </div>
+    <div class="way-print-body">${formatSummaryHTML(summaryText)}</div>
+    <div class="way-print-footer">
+      Plataforma Way — Foco, paz e constância em cada passo do caminho.
+    </div>
+  `;
+
+  renderMath(printArea);
+
+  const originalTitle = document.title;
+  document.title = `${slugifyFileName(subj.name)}-${slugifyFileName(topic.name)}-way`;
+
+  const restoreTitle = () => {
+    document.title = originalTitle;
+    window.removeEventListener("afterprint", restoreTitle);
+  };
+  window.addEventListener("afterprint", restoreTitle);
+
+  showToast("Abrindo janela de PDF — selecione 'Salvar como PDF' para baixar.", "info", 4500);
+  setTimeout(() => {
+    window.print();
+    setTimeout(restoreTitle, 3000);
+  }, 120);
 }
 
 // --- Multi-Speaker TTS (gemini-3.8-flash-tts em 3 blocos) ---
@@ -2608,6 +2688,9 @@ function setupNotebookEvents() {
   });
 
   $("rev-topic-select")?.addEventListener("change", loadSavedReverseStudy);
+
+  // Botão Baixar Resumo em PDF
+  $("btn-download-summary-pdf")?.addEventListener("click", exportSummaryToPDF);
 
   // Interação dos Flashcards FSRS dentro da aba Gemini Notebook & IA
   $("rev-active-flashcard")?.addEventListener("click", () => {
@@ -3898,6 +3981,7 @@ function showAppShell() {
 }
 
 async function bootstrap() {
+  setupThemeToggle();
   setupAuthUI();
   setupNavigation();
   setupStudyEvents();
