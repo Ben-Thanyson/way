@@ -1,5 +1,5 @@
 // ==========================================================================
-// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — ES MODULES + KATEX)
+// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — ES MODULES + KATEX + FSRS)
 // ==========================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -253,6 +253,13 @@ const state = {
     list: [],
     index: 0,
     flipped: false
+  },
+
+  revFlashcards: {
+    list: [],
+    index: 0,
+    flipped: false,
+    subjectName: ""
   },
 
   flashReview: {
@@ -2410,11 +2417,16 @@ async function loadSavedReverseStudy() {
 
   if (!topic || !topic.reverseStudy) {
     wrapper.classList.add("hidden");
+    state.revFlashcards.list = [];
+    state.revFlashcards.index = 0;
+    state.revFlashcards.flipped = false;
+    state.revFlashcards.subjectName = "";
+    renderRevActiveFlashcard();
     resetPodcastPlayerUI();
     return;
   }
 
-  renderReverseStudyOutput(topic.reverseStudy);
+  renderReverseStudyOutput(topic.reverseStudy, subj?.name || "");
 
   const key = getPodcastStorageKey(sId, tId);
   state.podcast.currentTopicKey = key;
@@ -2428,7 +2440,7 @@ async function loadSavedReverseStudy() {
   }
 }
 
-function renderReverseStudyOutput(rs) {
+function renderReverseStudyOutput(rs, subjectName = "") {
   $("rev-results-wrapper").classList.remove("hidden");
 
   const summaryEl = $("rev-summary-output");
@@ -2439,35 +2451,53 @@ function renderReverseStudyOutput(rs) {
     rs.audioScript || "Nenhum roteiro de podcast foi gerado (opção de podcast desmarcada).";
   state.tts.script = rs.audioScript || rs.summary || "";
 
-  const fcGrid = $("rev-flashcards-grid");
-  const cards = rs.flashcards || [];
+  state.revFlashcards.list = Array.isArray(rs.flashcards) ? rs.flashcards : [];
+  state.revFlashcards.index = 0;
+  state.revFlashcards.flipped = false;
+  state.revFlashcards.subjectName = subjectName || "";
+  renderRevActiveFlashcard();
+}
 
-  fcGrid.innerHTML = cards
-    .map(
-      (fc, idx) => `
-      <div class="mini-flashcard p-4 rounded-2xl bg-white border border-way-200 space-y-2" data-fc-idx="${idx}">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold uppercase tracking-wider text-way-700">Flashcard ${idx + 1}</span>
-          <span class="fc-side-tag text-[10px] text-slate-400">Toque para virar</span>
-        </div>
-        <p class="fc-body text-xs font-semibold text-way-950 leading-relaxed">${escapeHTML(fc.q)}</p>
-      </div>`
-    )
-    .join("");
+function renderRevActiveFlashcard() {
+  const { list, index, flipped, subjectName } = state.revFlashcards;
+  const box = $("rev-active-flashcard");
+  const sideBadge = $("rev-flashcard-side-badge");
+  const textEl = $("rev-flashcard-text");
+  const counterEl = $("rev-flashcard-counter");
+  const ratingBar = $("rev-fsrs-rating-bar");
 
-  renderMath(fcGrid);
+  if (!box || !sideBadge || !textEl || !counterEl) return;
 
-  fcGrid.querySelectorAll(".mini-flashcard").forEach((cardEl) => {
-    cardEl.addEventListener("click", () => {
-      const idx = Number(cardEl.dataset.fcIdx);
-      const fc = cards[idx];
-      const flipped = cardEl.classList.toggle("flipped");
-      const bodyEl = cardEl.querySelector(".fc-body");
-      bodyEl.textContent = flipped ? fc.a : fc.q;
-      cardEl.querySelector(".fc-side-tag").textContent = flipped ? "Resposta" : "Pergunta";
-      renderMath(bodyEl);
-    });
-  });
+  if (list.length === 0) {
+    box.classList.remove("flipped");
+    ratingBar?.classList.add("hidden");
+    sideBadge.textContent = "Flashcards";
+    textEl.textContent = "Gere o Estudo Reverso para praticar os 10 flashcards aqui.";
+    counterEl.textContent = "0 / 0";
+    return;
+  }
+
+  const card = list[index];
+  box.classList.toggle("flipped", flipped);
+  const subjSuffix = subjectName ? ` · ${subjectName}` : "";
+  sideBadge.textContent = flipped
+    ? `Resposta${subjSuffix}`
+    : `Pergunta${subjSuffix}`;
+  textEl.textContent = flipped ? card.a : card.q;
+  counterEl.textContent = `${index + 1} / ${list.length}`;
+
+  renderMath(textEl);
+
+  if (flipped && ratingBar) {
+    const intervals = previewFsrsIntervals(card.fsrs);
+    $("rev-fsrs-int-1").textContent = intervals[1];
+    $("rev-fsrs-int-2").textContent = intervals[2];
+    $("rev-fsrs-int-3").textContent = intervals[3];
+    $("rev-fsrs-int-4").textContent = intervals[4];
+    ratingBar.classList.remove("hidden");
+  } else {
+    ratingBar?.classList.add("hidden");
+  }
 }
 
 function cleanScriptForWebSpeech(script = "") {
@@ -2578,6 +2608,47 @@ function setupNotebookEvents() {
   });
 
   $("rev-topic-select")?.addEventListener("change", loadSavedReverseStudy);
+
+  // Interação dos Flashcards FSRS dentro da aba Gemini Notebook & IA
+  $("rev-active-flashcard")?.addEventListener("click", () => {
+    if (state.revFlashcards.list.length === 0) return;
+    state.revFlashcards.flipped = !state.revFlashcards.flipped;
+    renderRevActiveFlashcard();
+  });
+
+  $("btn-rev-fc-prev")?.addEventListener("click", () => {
+    const len = state.revFlashcards.list.length;
+    if (len === 0) return;
+    state.revFlashcards.index = (state.revFlashcards.index - 1 + len) % len;
+    state.revFlashcards.flipped = false;
+    renderRevActiveFlashcard();
+  });
+
+  $("btn-rev-fc-next")?.addEventListener("click", () => {
+    const len = state.revFlashcards.list.length;
+    if (len === 0) return;
+    state.revFlashcards.index = (state.revFlashcards.index + 1) % len;
+    state.revFlashcards.flipped = false;
+    renderRevActiveFlashcard();
+  });
+
+  $("rev-fsrs-rating-bar")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-rev-fsrs]");
+    if (!btn || state.revFlashcards.list.length === 0) return;
+
+    const rating = Number(btn.dataset.revFsrs);
+    const currentCard = state.revFlashcards.list[state.revFlashcards.index];
+    if (!currentCard) return;
+
+    currentCard.fsrs = scheduleFsrsCard(currentCard.fsrs, rating);
+
+    await saveUserData();
+    renderShellMeta();
+
+    state.revFlashcards.index = (state.revFlashcards.index + 1) % state.revFlashcards.list.length;
+    state.revFlashcards.flipped = false;
+    renderRevActiveFlashcard();
+  });
 
   $("rev-pdf-input")?.addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
@@ -2724,7 +2795,7 @@ ${sourceText.slice(0, 28000)}`;
 
       await checkAndUnlockAchievements();
       await saveUserData();
-      renderReverseStudyOutput(topic.reverseStudy);
+      renderReverseStudyOutput(topic.reverseStudy, subj.name);
       renderShellMeta();
 
       if (shouldGeneratePodcast && topic.reverseStudy.audioScript) {
