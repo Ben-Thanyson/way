@@ -160,6 +160,7 @@ export function scheduleFsrsCard(fsrsState, rating) {
 
 export function isCardDue(card, nowMs = Date.now()) {
   if (!card?.fsrs || !card.fsrs.due) return true;
+  if (card.fsrs.lastRating === 1) return true;
   return new Date(card.fsrs.due).getTime() <= nowMs;
 }
 
