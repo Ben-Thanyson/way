@@ -984,24 +984,29 @@ html.dark .way-dot-grid {
 }
 
 /* ==========================================================================
-   EXPORTAÇÃO DO RESUMO EM PDF (@MEDIA PRINT — A4 RETRATO COM KATEX)
+   EXPORTAÇÃO DO RESUMO EM PDF (@MEDIA PRINT — A4 RETRATO 100% BRANCA)
    ========================================================================== */
 
 @media print {
   @page {
     size: A4 portrait;
-    margin: 15mm 16mm;
+    margin: 14mm 15mm;
+    background-color: #ffffff;
   }
 
+  :root,
   html,
   html.dark,
-  body {
+  body,
+  html.dark body {
+    color-scheme: light !important;
     width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
     font-family: "Plus Jakarta Sans", system-ui, sans-serif !important;
@@ -1021,10 +1026,11 @@ html.dark .way-dot-grid {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #1e293b !important;
   }
 
-  /* Sobrescreve qualquer regra do Modo Escuro dentro do PDF (alta especificidade via ID) */
+  /* Sobrescreve qualquer regra do Modo Escuro dentro do PDF */
   #way-print-area *,
   html.dark #way-print-area * {
     color: #1e293b !important;
