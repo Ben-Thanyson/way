@@ -1,5 +1,5 @@
 // ==========================================================================
-// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — MODO ESCURO + PDF + FSRS)
+// WAY — PLATAFORMA DE ESTUDOS (ISOLAMENTO TOTAL POR CONTA + ZONA DE PERIGO)
 // ==========================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -93,6 +93,7 @@ if (window.pdfjsLib) {
 // ==========================================================================
 const MAX_ACCOUNTS = 3;
 const DAILY_GOAL_MINUTES = 120; // 2 horas mínimas para contar na ofensiva
+const DANGER_CONFIRM_PHRASE = "quero excluir";
 
 const PEACE_QUOTES = [
   "Respire fundo. Um passo firme hoje constrói o amanhã.",
@@ -273,6 +274,7 @@ const state = {
 
   extractedEdital: null,
   spiritualUnlocked: false,
+  dangerActionMode: null,
 
   podcast: {
     currentObjectUrl: null,
@@ -289,14 +291,23 @@ const state = {
     tracks: [],
     currentIndex: -1,
     isPlaying: false,
-    mode: localStorage.getItem("way_music_mode") || "background"
+    mode: "background"
   }
 };
 
 // ==========================================================================
-// UTILITÁRIOS GERAIS
+// UTILITÁRIOS GERAIS & CHAVES ISOLADAS POR CONTA
 // ==========================================================================
 const $ = (id) => document.getElementById(id);
+
+function getActiveUid() {
+  return state.user?.uid || null;
+}
+
+function getScopedStorageKey(baseKey) {
+  const uid = getActiveUid();
+  return uid ? `${baseKey}_${uid}` : baseKey;
+}
 
 function generateId(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -398,12 +409,14 @@ function showToast(message, type = "info", duration = 4500) {
 }
 
 // ==========================================================================
-// MODO ESCURO / CLARO (PERSISTENTE NO NAVEGADOR)
+// MODO ESCURO / CLARO (ISOLADO POR CONTA NO NAVEGADOR)
 // ==========================================================================
-function applyTheme(theme) {
+function applyTheme(theme, persist = true) {
   const isDark = theme === "dark";
   document.documentElement.classList.toggle("dark", isDark);
-  localStorage.setItem("way_theme", isDark ? "dark" : "light");
+  if (persist) {
+    localStorage.setItem(getScopedStorageKey("way_theme"), isDark ? "dark" : "light");
+  }
 
   const btn = $("btn-toggle-theme");
   if (btn) {
@@ -415,14 +428,70 @@ function applyTheme(theme) {
   }
 }
 
+function loadUserScopedPreferences() {
+  const scopedTheme =
+    localStorage.getItem(getScopedStorageKey("way_theme")) ||
+    localStorage.getItem("way_theme") ||
+    "light";
+  applyTheme(scopedTheme === "dark" ? "dark" : "light", false);
+
+  const scopedMode =
+    localStorage.getItem(getScopedStorageKey("way_music_mode")) ||
+    "background";
+  state.audio.mode = scopedMode;
+  const modeSelect = $("music-playback-mode");
+  if (modeSelect) modeSelect.value = scopedMode;
+}
+
 function setupThemeToggle() {
   const saved = localStorage.getItem("way_theme") === "dark" ? "dark" : "light";
-  applyTheme(saved);
+  applyTheme(saved, false);
 
   $("btn-toggle-theme")?.addEventListener("click", () => {
     const isDarkNow = document.documentElement.classList.contains("dark");
-    applyTheme(isDarkNow ? "light" : "dark");
+    applyTheme(isDarkNow ? "light" : "dark", true);
   });
+}
+
+function clearSessionMemory() {
+  resetTimer();
+  stopFlashReviewScheduler();
+
+  state.flashcards = { list: [], index: 0, flipped: false, saving: false };
+  state.revFlashcards = { list: [], index: 0, flipped: false, subjectName: "", saving: false };
+  state.flashReview = { currentItem: null, flipped: false, schedulerId: null };
+  state.extractedEdital = null;
+  state.spiritualUnlocked = false;
+  state.dangerActionMode = null;
+
+  resetPodcastPlayerUI();
+  state.podcast.currentTopicKey = null;
+  state.tts.script = "";
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  const audioEl = $("way-audio-element");
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.removeAttribute("src");
+    audioEl.load();
+  }
+  state.audio.tracks.forEach((t) => t.url && URL.revokeObjectURL(t.url));
+  state.audio.tracks = [];
+  state.audio.currentIndex = -1;
+  state.audio.isPlaying = false;
+  updateAudioUI();
+
+  ["rev-text-input", "edital-text-input", "spiritual-password-input"].forEach((id) => {
+    if ($(id)) $(id).value = "";
+  });
+  if ($("way-print-area")) $("way-print-area").innerHTML = "";
+
+  $("flash-review-modal")?.classList.add("hidden");
+  $("flash-review-modal")?.classList.remove("flex");
+  $("danger-confirm-modal")?.classList.add("hidden");
+  $("danger-confirm-modal")?.classList.remove("flex");
 }
 
 function calculateStreak(dailyMinutes = {}) {
@@ -549,12 +618,14 @@ async function loadUserData(uid) {
   return null;
 }
 
-async function saveUserData(partialUpdate = null) {
+async function saveUserData(partialUpdate = null, { overwrite = false } = {}) {
   if (!state.user || !state.userData || !db) return;
   const userRef = doc(db, "users", state.user.uid);
   try {
     if (partialUpdate) {
       await updateDoc(userRef, partialUpdate);
+    } else if (overwrite) {
+      await setDoc(userRef, state.userData);
     } else {
       await setDoc(userRef, state.userData, { merge: true });
     }
@@ -739,11 +810,7 @@ function setupAuthUI() {
   });
 
   $("btn-logout")?.addEventListener("click", async () => {
-    if (state.timer.running) {
-      pauseTimer();
-    }
-    state.spiritualUnlocked = false;
-    stopFlashReviewScheduler();
+    clearSessionMemory();
     await signOut(auth);
     showToast("Você saiu da sua conta. Até logo!", "info");
   });
@@ -1316,14 +1383,14 @@ function startTimer() {
   state.timer.running = true;
 
   const btn = $("btn-timer-toggle");
-  btn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>Pausar</span>`;
+  if (btn) btn.innerHTML = `<i data-lucide="pause" class="w-4 h-4"></i><span>Pausar</span>`;
   refreshIcons();
 
   state.timer.intervalId = setInterval(() => {
     state.timer.seconds++;
     const formatted = formatTimer(state.timer.seconds);
-    $("timer-display").textContent = formatted;
-    $("header-mini-timer-text").textContent = formatted;
+    if ($("timer-display")) $("timer-display").textContent = formatted;
+    if ($("header-mini-timer-text")) $("header-mini-timer-text").textContent = formatted;
   }, 1000);
 
   updateHeaderMiniTimer();
@@ -1337,7 +1404,7 @@ function pauseTimer() {
   state.timer.intervalId = null;
 
   const btn = $("btn-timer-toggle");
-  btn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Continuar</span>`;
+  if (btn) btn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Continuar</span>`;
   refreshIcons();
 
   updateHeaderMiniTimer();
@@ -1347,9 +1414,11 @@ function pauseTimer() {
 function resetTimer() {
   pauseTimer();
   state.timer.seconds = 0;
-  $("timer-display").textContent = "00:00:00";
-  $("header-mini-timer-text").textContent = "00:00:00";
-  $("btn-timer-toggle").innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Iniciar</span>`;
+  if ($("timer-display")) $("timer-display").textContent = "00:00:00";
+  if ($("header-mini-timer-text")) $("header-mini-timer-text").textContent = "00:00:00";
+  if ($("btn-timer-toggle")) {
+    $("btn-timer-toggle").innerHTML = `<i data-lucide="play" class="w-4 h-4"></i><span>Iniciar</span>`;
+  }
   updateHeaderMiniTimer();
   refreshIcons();
 }
@@ -2349,14 +2418,14 @@ async function generatePodcastAudioTTS(dialogueScript, apiKey, onProgress = null
 }
 
 function getPodcastStorageKey(subjectId, topicId) {
-  return `${state.user?.uid || "local"}__${subjectId}__${topicId}`;
+  return `${getActiveUid() || "local"}__${subjectId}__${topicId}`;
 }
 
 function savePodcastBlobToDB(key, blob, topicName) {
   if (!state.audio.db) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const tx = state.audio.db.transaction("podcasts", "readwrite");
-    tx.objectStore("podcasts").put({ id: key, blob, topicName, updatedAt: Date.now() });
+    tx.objectStore("podcasts").put({ id: key, uid: getActiveUid() || "local", blob, topicName, updatedAt: Date.now() });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -2372,6 +2441,41 @@ function loadPodcastBlobFromDB(key) {
       req.onerror = () => resolve(null);
     } catch {
       resolve(null);
+    }
+  });
+}
+
+async function deleteUserAudioCacheFromDB(uid) {
+  if (!state.audio.db || !uid) return;
+  const prefix = `${uid}__`;
+
+  await new Promise((resolve) => {
+    try {
+      const tx = state.audio.db.transaction(["podcasts", "tracks"], "readwrite");
+      const podStore = tx.objectStore("podcasts");
+      const podReq = podStore.getAll();
+      podReq.onsuccess = () => {
+        (podReq.result || []).forEach((item) => {
+          if (item.uid === uid || String(item.id || "").startsWith(prefix)) {
+            podStore.delete(item.id);
+          }
+        });
+      };
+
+      const trkStore = tx.objectStore("tracks");
+      const trkReq = trkStore.getAll();
+      trkReq.onsuccess = () => {
+        (trkReq.result || []).forEach((item) => {
+          if (item.uid === uid) {
+            trkStore.delete(item.id);
+          }
+        });
+      };
+
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
     }
   });
 }
@@ -2725,10 +2829,8 @@ function setupNotebookEvents() {
 
   $("rev-topic-select")?.addEventListener("change", loadSavedReverseStudy);
 
-  // Botão Baixar Resumo em PDF
   $("btn-download-summary-pdf")?.addEventListener("click", exportSummaryToPDF);
 
-  // Interação dos Flashcards FSRS dentro da aba Gemini Notebook & IA
   $("rev-active-flashcard")?.addEventListener("click", () => {
     if (state.revFlashcards.list.length === 0) return;
     state.revFlashcards.flipped = !state.revFlashcards.flipped;
@@ -2819,7 +2921,6 @@ function setupNotebookEvents() {
     btn.disabled = true;
 
     try {
-      // CHAMADA 1 (MARKDOWN + KATEX): RESUMO 5x MAIS DETALHADO (1.200 a 2.000 palavras)
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Etapa 1/2: Escrevendo Resumo Detalhado (1.200–2.000 palavras)...</span>`;
       refreshIcons();
 
@@ -2849,7 +2950,6 @@ ${sourceText.slice(0, 28000)}`;
 
       const detailedSummary = await callGeminiMarkdown(summaryPrompt, apiKey);
 
-      // CHAMADA 2 (JSON + KATEX NOS FLASHCARDS): 10 FLASHCARDS (+ ROTEIRO DO PODCAST SE MARCADO)
       btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>${
         shouldGeneratePodcast
           ? "Etapa 2/3: Gerando 10 Flashcards e Roteiro do Podcast (6+ min)..."
@@ -3674,7 +3774,7 @@ function setupSpiritualEvents() {
 }
 
 // ==========================================================================
-// CONFIGURAÇÕES (API KEY GEMINI + GOOGLE DRIVE + PERFIL)
+// CONFIGURAÇÕES + ZONA DE PERIGO (TRAVA "QUERO EXCLUIR")
 // ==========================================================================
 function renderSettingsView() {
   if (!state.userData) return;
@@ -3684,7 +3784,233 @@ function renderSettingsView() {
   $("settings-modality").value = state.userData.profile.modality || "concurso";
 }
 
+function mountDangerZoneUI() {
+  const settingsView = $("view-settings");
+  if (settingsView && !$("danger-zone-card")) {
+    const card = document.createElement("div");
+    card.id = "danger-zone-card";
+    card.className = "way-card p-6 mt-6 border border-red-200/80 space-y-4";
+    card.innerHTML = `
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+          <i data-lucide="shield-alert" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h4 class="text-base font-bold text-red-700">Zona de Perigo · Limpeza da Conta</h4>
+          <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">
+            Estas ações afetam <strong>exclusivamente a sua conta conectada</strong> e nunca interferem em outros usuários da plataforma. Para evitar toques acidentais, você precisará digitar <strong>"${DANGER_CONFIRM_PHRASE}"</strong> antes de confirmar.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+        <div class="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/70 flex flex-col justify-between gap-3">
+          <div>
+            <p class="text-sm font-bold text-way-950">Zerar Progresso de Estudos</p>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              Ideal para limpar testes. Zera horas, ofensiva, ciclo 3:1, questões, Caderno de Erros, conquistas e o agendamento FSRS — <strong>mantendo</strong> matérias, tópicos, resumos, Espaço Espiritual e suas chaves.
+            </p>
+          </div>
+          <button type="button" id="btn-danger-reset-progress" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-2">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span>Zerar Progresso de Estudos</span>
+          </button>
+        </div>
+
+        <div class="p-4 rounded-2xl bg-red-50/60 border border-red-200/70 flex flex-col justify-between gap-3">
+          <div>
+            <p class="text-sm font-bold text-red-700">Reset Total da Conta</p>
+            <p class="text-xs text-slate-600 mt-1 leading-relaxed">
+              Apaga todo o progresso <strong>e também</strong> matérias, tópicos, resumos, flashcards, podcasts/músicas em cache e Espaço Espiritual desta conta (mantém apenas seu login, nome e API Key/Drive).
+            </p>
+          </div>
+          <button type="button" id="btn-danger-reset-all" class="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center justify-center gap-2">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+            <span>Apagar Tudo da Minha Conta</span>
+          </button>
+        </div>
+      </div>
+    `;
+    settingsView.appendChild(card);
+  }
+
+  if (!$("danger-confirm-modal")) {
+    const modal = document.createElement("div");
+    modal.id = "danger-confirm-modal";
+    modal.className = "fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4";
+    modal.innerHTML = `
+      <div class="way-card w-full max-w-md p-6 space-y-4 animate-fade-in">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+              <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+            </div>
+            <h4 id="danger-modal-title" class="text-base font-bold text-way-950">Confirmar Exclusão</h4>
+          </div>
+          <button type="button" id="btn-close-danger-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-way-900">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <p id="danger-modal-desc" class="text-xs text-slate-600 leading-relaxed"></p>
+
+        <div class="space-y-1.5">
+          <label for="danger-confirm-input" class="block text-xs font-semibold text-way-950">
+            Digite <span class="font-extrabold text-red-600 select-all">${DANGER_CONFIRM_PHRASE}</span> para liberar o botão:
+          </label>
+          <input
+            id="danger-confirm-input"
+            type="text"
+            autocomplete="off"
+            placeholder="${DANGER_CONFIRM_PHRASE}"
+            class="way-input w-full px-3.5 py-2.5 text-sm"
+          />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="btn-cancel-danger-modal" class="px-4 py-2 rounded-xl bg-way-50 hover:bg-way-100 text-slate-600 text-xs font-semibold">
+            Cancelar
+          </button>
+          <button
+            type="button"
+            id="btn-execute-danger-action"
+            disabled
+            class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold opacity-40 cursor-not-allowed transition-opacity"
+          >
+            Confirmar Exclusão
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+
+  refreshIcons();
+}
+
+function openDangerModal(mode) {
+  state.dangerActionMode = mode;
+  const modal = $("danger-confirm-modal");
+  const titleEl = $("danger-modal-title");
+  const descEl = $("danger-modal-desc");
+  const input = $("danger-confirm-input");
+  const confirmBtn = $("btn-execute-danger-action");
+
+  if (!modal || !input || !confirmBtn) return;
+
+  if (mode === "progress") {
+    titleEl.textContent = "Zerar Progresso de Estudos";
+    descEl.innerHTML =
+      "Você está prestes a zerar <strong>horas estudadas, ofensiva, ciclo 3:1, questões, Caderno de Erros, fila de revisão, conquistas e histórico FSRS</strong> da sua conta. Suas matérias, tópicos, resumos, Espaço Espiritual e chaves serão preservados.";
+  } else {
+    titleEl.textContent = "Reset Total da Conta";
+    descEl.innerHTML =
+      "Esta ação é <strong>irreversível</strong> e apagará todo o progresso, matérias, tópicos, resumos, flashcards, áudios em cache e Espaço Espiritual <strong>desta conta</strong>. Apenas seu login, nome/modalidade e chaves de integração permanecerão salvos.";
+  }
+
+  input.value = "";
+  confirmBtn.disabled = true;
+  confirmBtn.classList.add("opacity-40", "cursor-not-allowed");
+
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  setTimeout(() => input.focus(), 60);
+  refreshIcons();
+}
+
+function closeDangerModal() {
+  state.dangerActionMode = null;
+  const modal = $("danger-confirm-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+async function executeDangerAction() {
+  if (!state.user || !state.userData) return;
+  const mode = state.dangerActionMode;
+  const confirmBtn = $("btn-execute-danger-action");
+  if (!mode || !confirmBtn) return;
+
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = "Limpando...";
+
+  try {
+    resetTimer();
+
+    if (mode === "progress") {
+      state.userData.stats = {
+        dailyMinutes: {},
+        totalMinutes: 0,
+        totalQuestions: 0,
+        totalCorrect: 0,
+        reverseStudiesCount: 0,
+        flashReviewsCount: 0
+      };
+      state.userData.cycleState = {
+        step: 0,
+        completedBlocks: 0,
+        completedCycles: 0
+      };
+      state.userData.reviewQueue = [];
+      state.userData.questionLogs = [];
+      state.userData.errorNotebook = [];
+      state.userData.achievements = [];
+
+      (state.userData.subjects || []).forEach((subj) => {
+        (subj.topics || []).forEach((topic) => {
+          topic.studiedCount = 0;
+          delete topic.lastStudiedAt;
+          delete topic.lastAutoReviewAt;
+          if (Array.isArray(topic.reverseStudy?.flashcards)) {
+            topic.reverseStudy.flashcards.forEach((fc) => {
+              fc.fsrs = createDefaultFsrsState();
+            });
+          }
+        });
+      });
+
+      await saveUserData(null, { overwrite: true });
+      closeDangerModal();
+      renderShellMeta();
+      navigateTo("dashboard");
+      showToast("Progresso de estudos zerado com sucesso! Suas matérias e resumos foram mantidos.", "success", 5500);
+    } else if (mode === "all") {
+      const preservedProfile = { ...state.userData.profile };
+      const preservedSettings = { ...state.userData.settings };
+
+      const freshData = createInitialUserData(
+        preservedProfile.name,
+        preservedProfile.email,
+        preservedProfile.modality
+      );
+      freshData.profile = preservedProfile;
+      freshData.settings = preservedSettings;
+
+      state.userData = freshData;
+      state.spiritualUnlocked = false;
+
+      await deleteUserAudioCacheFromDB(state.user.uid);
+      await loadTracksFromIndexedDB();
+      resetPodcastPlayerUI();
+
+      await saveUserData(null, { overwrite: true });
+      closeDangerModal();
+      renderShellMeta();
+      navigateTo("dashboard");
+      showToast("Reset total concluído! Sua conta está limpa e pronta para recomeçar.", "success", 5500);
+    }
+  } catch (err) {
+    console.error("Erro ao limpar dados da conta:", err);
+    showToast(`Erro ao limpar dados: ${err.message}`, "error", 7000);
+  } finally {
+    confirmBtn.textContent = "Confirmar Exclusão";
+  }
+}
+
 function setupSettingsEvents() {
+  mountDangerZoneUI();
+
   $("settings-integrations-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     state.userData.settings.geminiApiKey = $("settings-gemini-key").value.trim();
@@ -3727,10 +4053,35 @@ function setupSettingsEvents() {
     await saveUserData();
     showToast("Senha do Espaço Espiritual atualizada!", "success");
   });
+
+  // Eventos da Zona de Perigo
+  $("btn-danger-reset-progress")?.addEventListener("click", () => openDangerModal("progress"));
+  $("btn-danger-reset-all")?.addEventListener("click", () => openDangerModal("all"));
+  $("btn-close-danger-modal")?.addEventListener("click", closeDangerModal);
+  $("btn-cancel-danger-modal")?.addEventListener("click", closeDangerModal);
+
+  $("danger-confirm-modal")?.addEventListener("click", (e) => {
+    if (e.target === $("danger-confirm-modal")) closeDangerModal();
+  });
+
+  $("danger-confirm-input")?.addEventListener("input", (e) => {
+    const matches = e.target.value.trim().toLowerCase() === DANGER_CONFIRM_PHRASE;
+    const btn = $("btn-execute-danger-action");
+    if (!btn) return;
+    btn.disabled = !matches;
+    btn.classList.toggle("opacity-40", !matches);
+    btn.classList.toggle("cursor-not-allowed", !matches);
+  });
+
+  $("btn-execute-danger-action")?.addEventListener("click", () => {
+    const val = $("danger-confirm-input")?.value.trim().toLowerCase();
+    if (val !== DANGER_CONFIRM_PHRASE) return;
+    executeDangerAction();
+  });
 }
 
 // ==========================================================================
-// AMBIENTE SONORO: PLAYER DE MÚSICA LOCAL + CACHE DE PODCASTS (INDEXEDDB)
+// AMBIENTE SONORO: PLAYER DE MÚSICA LOCAL + PODCASTS (ISOLADO POR UID)
 // ==========================================================================
 function openAudioDB() {
   return new Promise((resolve, reject) => {
@@ -3752,7 +4103,6 @@ function openAudioDB() {
 async function initAudioPlayer() {
   try {
     state.audio.db = await openAudioDB();
-    await loadTracksFromIndexedDB();
   } catch (err) {
     console.error("Erro ao abrir IndexedDB de áudio:", err);
   }
@@ -3775,18 +4125,20 @@ async function initAudioPlayer() {
 
   modeSelect?.addEventListener("change", (e) => {
     state.audio.mode = e.target.value;
-    localStorage.setItem("way_music_mode", state.audio.mode);
+    localStorage.setItem(getScopedStorageKey("way_music_mode"), state.audio.mode);
     syncAudioWithStudyState();
     updateAudioUI();
   });
 
   $("music-file-input")?.addEventListener("change", async (e) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0 || !state.audio.db) return;
+    const uid = getActiveUid();
+    if (files.length === 0 || !state.audio.db || !uid) return;
 
     for (const file of files) {
       const track = {
         id: generateId("trk"),
+        uid,
         name: file.name.replace(/\.[^/.]+$/, ""),
         type: file.type,
         blob: file,
@@ -3797,7 +4149,7 @@ async function initAudioPlayer() {
 
     e.target.value = "";
     await loadTracksFromIndexedDB();
-    showToast(`${files.length} música(s) adicionada(s) à sua playlist local!`, "success");
+    showToast(`${files.length} música(s) adicionada(s) à sua playlist privada!`, "success");
   });
 
   $("btn-player-play")?.addEventListener("click", toggleAudioPlay);
@@ -3857,18 +4209,34 @@ function saveTrackToIndexedDB(track) {
 }
 
 function deleteTrackFromIndexedDB(id) {
+  const uid = getActiveUid();
+  if (!state.audio.db || !uid) return Promise.resolve();
+
   return new Promise((resolve, reject) => {
     const tx = state.audio.db.transaction("tracks", "readwrite");
-    tx.objectStore("tracks").delete(id);
+    const store = tx.objectStore("tracks");
+    const getReq = store.get(id);
+    getReq.onsuccess = () => {
+      if (getReq.result && getReq.result.uid === uid) {
+        store.delete(id);
+      }
+    };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
 async function loadTracksFromIndexedDB() {
-  if (!state.audio.db) return;
-
   state.audio.tracks.forEach((t) => t.url && URL.revokeObjectURL(t.url));
+
+  const uid = getActiveUid();
+  if (!state.audio.db || !uid) {
+    state.audio.tracks = [];
+    state.audio.currentIndex = -1;
+    renderPlaylist();
+    updateAudioUI();
+    return;
+  }
 
   const rawTracks = await new Promise((resolve, reject) => {
     const tx = state.audio.db.transaction("tracks", "readonly");
@@ -3878,6 +4246,7 @@ async function loadTracksFromIndexedDB() {
   });
 
   state.audio.tracks = rawTracks
+    .filter((t) => t.uid === uid)
     .sort((a, b) => a.createdAt - b.createdAt)
     .map((t) => ({ ...t, url: URL.createObjectURL(t.blob) }));
 
@@ -3995,13 +4364,19 @@ function updateAudioUI() {
     off: "Áudio desligado"
   };
 
-  $("player-current-track").textContent = current ? current.name : "Nenhuma música selecionada";
-  $("mini-audio-title").textContent = current ? current.name : "Ambiente Sonoro";
-  $("mini-audio-mode-label").textContent = modeTextMap[state.audio.mode] || "";
+  if ($("player-current-track")) {
+    $("player-current-track").textContent = current ? current.name : "Nenhuma música selecionada";
+  }
+  if ($("mini-audio-title")) {
+    $("mini-audio-title").textContent = current ? current.name : "Ambiente Sonoro";
+  }
+  if ($("mini-audio-mode-label")) {
+    $("mini-audio-mode-label").textContent = modeTextMap[state.audio.mode] || "";
+  }
 
   const iconName = state.audio.isPlaying ? "pause" : "play";
-  $("btn-player-play").innerHTML = `<i data-lucide="${iconName}" class="w-5 h-5"></i>`;
-  $("mini-audio-play").innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4"></i>`;
+  if ($("btn-player-play")) $("btn-player-play").innerHTML = `<i data-lucide="${iconName}" class="w-5 h-5"></i>`;
+  if ($("mini-audio-play")) $("mini-audio-play").innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4"></i>`;
 
   renderPlaylist();
   refreshIcons();
@@ -4025,9 +4400,11 @@ function showAuthScreen() {
   refreshIcons();
 }
 
-function showAppShell() {
+async function showAppShell() {
   $("auth-screen").classList.add("hidden");
   $("app-shell").classList.remove("hidden");
+  loadUserScopedPreferences();
+  await loadTracksFromIndexedDB();
   hideInitialLoader();
   navigateTo("dashboard");
   startFlashReviewScheduler();
@@ -4044,7 +4421,7 @@ async function bootstrap() {
   setupReviewsEvents();
   setupSpiritualEvents();
   setupSettingsEvents();
-  initAudioPlayer();
+  await initAudioPlayer();
 
   const sharedDeps = {
     getUserData: () => state.userData,
@@ -4072,6 +4449,8 @@ async function bootstrap() {
   }
 
   onAuthStateChanged(auth, async (user) => {
+    clearSessionMemory();
+
     if (!user) {
       state.user = null;
       state.userData = null;
@@ -4087,7 +4466,7 @@ async function bootstrap() {
         await setDoc(doc(db, "users", user.uid), data);
       }
       state.userData = data;
-      showAppShell();
+      await showAppShell();
     } catch (err) {
       console.error("Erro ao carregar perfil:", err);
       showToast(`Erro ao carregar seus dados no Firestore: ${err.message}`, "error", 7000);
