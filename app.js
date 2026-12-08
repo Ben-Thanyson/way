@@ -1,5 +1,5 @@
 // ==========================================================================
-// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — MODO ESCURO + PDF + KATEX)
+// WAY — PLATAFORMA DE ESTUDOS (APP.JS COMPLETO — MODO ESCURO + PDF + FSRS)
 // ==========================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -21,6 +21,7 @@ import {
 
 import {
   renderMath,
+  isCardDue,
   createDefaultFsrsState,
   previewFsrsIntervals,
   scheduleFsrsCard,
@@ -252,14 +253,16 @@ const state = {
   flashcards: {
     list: [],
     index: 0,
-    flipped: false
+    flipped: false,
+    saving: false
   },
 
   revFlashcards: {
     list: [],
     index: 0,
     flipped: false,
-    subjectName: ""
+    subjectName: "",
+    saving: false
   },
 
   flashReview: {
@@ -2538,6 +2541,31 @@ function renderReverseStudyOutput(rs, subjectName = "") {
   renderRevActiveFlashcard();
 }
 
+function formatNextDueNote(fsrs) {
+  if (!fsrs?.due) return "";
+  const dueDate = new Date(fsrs.due);
+  const diffDays = Math.max(1, Math.ceil((dueDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)));
+  const dateStr = dueDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return `✓ Já revisado — próxima revisão em ${diffDays} ${diffDays === 1 ? "dia" : "dias"} (${dateStr}).`;
+}
+
+function setReviewedNote(ratingBarEl, noteId, text) {
+  if (!ratingBarEl) return;
+  let noteEl = $(noteId);
+  if (!noteEl) {
+    noteEl = document.createElement("p");
+    noteEl.id = noteId;
+    noteEl.className = "hidden text-center text-xs font-semibold text-way-700 bg-way-50 border border-way-200 rounded-xl py-2.5 px-3";
+    ratingBarEl.insertAdjacentElement("afterend", noteEl);
+  }
+  if (text) {
+    noteEl.textContent = text;
+    noteEl.classList.remove("hidden");
+  } else {
+    noteEl.classList.add("hidden");
+  }
+}
+
 function renderRevActiveFlashcard() {
   const { list, index, flipped, subjectName } = state.revFlashcards;
   const box = $("rev-active-flashcard");
@@ -2551,6 +2579,7 @@ function renderRevActiveFlashcard() {
   if (list.length === 0) {
     box.classList.remove("flipped");
     ratingBar?.classList.add("hidden");
+    setReviewedNote(ratingBar, "rev-fsrs-reviewed-note", "");
     sideBadge.textContent = "Flashcards";
     textEl.textContent = "Gere o Estudo Reverso para praticar os 10 flashcards aqui.";
     counterEl.textContent = "0 / 0";
@@ -2569,14 +2598,21 @@ function renderRevActiveFlashcard() {
   renderMath(textEl);
 
   if (flipped && ratingBar) {
-    const intervals = previewFsrsIntervals(card.fsrs);
-    $("rev-fsrs-int-1").textContent = intervals[1];
-    $("rev-fsrs-int-2").textContent = intervals[2];
-    $("rev-fsrs-int-3").textContent = intervals[3];
-    $("rev-fsrs-int-4").textContent = intervals[4];
-    ratingBar.classList.remove("hidden");
+    if (isCardDue(card)) {
+      const intervals = previewFsrsIntervals(card.fsrs);
+      $("rev-fsrs-int-1").textContent = intervals[1];
+      $("rev-fsrs-int-2").textContent = intervals[2];
+      $("rev-fsrs-int-3").textContent = intervals[3];
+      $("rev-fsrs-int-4").textContent = intervals[4];
+      ratingBar.classList.remove("hidden");
+      setReviewedNote(ratingBar, "rev-fsrs-reviewed-note", "");
+    } else {
+      ratingBar.classList.add("hidden");
+      setReviewedNote(ratingBar, "rev-fsrs-reviewed-note", formatNextDueNote(card.fsrs));
+    }
   } else {
     ratingBar?.classList.add("hidden");
+    setReviewedNote(ratingBar, "rev-fsrs-reviewed-note", "");
   }
 }
 
@@ -2717,20 +2753,25 @@ function setupNotebookEvents() {
 
   $("rev-fsrs-rating-bar")?.addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-rev-fsrs]");
-    if (!btn || state.revFlashcards.list.length === 0) return;
+    if (!btn || state.revFlashcards.list.length === 0 || state.revFlashcards.saving) return;
 
-    const rating = Number(btn.dataset.revFsrs);
     const currentCard = state.revFlashcards.list[state.revFlashcards.index];
-    if (!currentCard) return;
+    if (!currentCard || !isCardDue(currentCard)) return;
 
+    state.revFlashcards.saving = true;
+    const rating = Number(btn.dataset.revFsrs);
     currentCard.fsrs = scheduleFsrsCard(currentCard.fsrs, rating);
-
-    await saveUserData();
-    renderShellMeta();
 
     state.revFlashcards.index = (state.revFlashcards.index + 1) % state.revFlashcards.list.length;
     state.revFlashcards.flipped = false;
     renderRevActiveFlashcard();
+    renderShellMeta();
+
+    try {
+      await saveUserData();
+    } finally {
+      state.revFlashcards.saving = false;
+    }
   });
 
   $("rev-pdf-input")?.addEventListener("change", async (e) => {
@@ -3103,6 +3144,7 @@ function renderActiveFlashcard() {
   if (list.length === 0) {
     box.classList.remove("flipped");
     ratingBar?.classList.add("hidden");
+    setReviewedNote(ratingBar, "fsrs-reviewed-note", "");
     const onlyDue = Boolean($("fsrs-only-due-toggle")?.checked);
     sideBadge.textContent = "FSRS";
     textEl.textContent = onlyDue
@@ -3123,14 +3165,21 @@ function renderActiveFlashcard() {
   renderMath(textEl);
 
   if (flipped && ratingBar) {
-    const intervals = previewFsrsIntervals(card.fsrs);
-    $("fsrs-int-1").textContent = intervals[1];
-    $("fsrs-int-2").textContent = intervals[2];
-    $("fsrs-int-3").textContent = intervals[3];
-    $("fsrs-int-4").textContent = intervals[4];
-    ratingBar.classList.remove("hidden");
+    if (isCardDue(card)) {
+      const intervals = previewFsrsIntervals(card.fsrs);
+      $("fsrs-int-1").textContent = intervals[1];
+      $("fsrs-int-2").textContent = intervals[2];
+      $("fsrs-int-3").textContent = intervals[3];
+      $("fsrs-int-4").textContent = intervals[4];
+      ratingBar.classList.remove("hidden");
+      setReviewedNote(ratingBar, "fsrs-reviewed-note", "");
+    } else {
+      ratingBar.classList.add("hidden");
+      setReviewedNote(ratingBar, "fsrs-reviewed-note", formatNextDueNote(card.fsrs));
+    }
   } else {
     ratingBar?.classList.add("hidden");
+    setReviewedNote(ratingBar, "fsrs-reviewed-note", "");
   }
 }
 
@@ -3261,18 +3310,16 @@ function setupReviewsEvents() {
 
   $("fsrs-rating-bar")?.addEventListener("click", async (e) => {
     const btn = e.target.closest("button[data-fsrs]");
-    if (!btn || state.flashcards.list.length === 0) return;
+    if (!btn || state.flashcards.list.length === 0 || state.flashcards.saving) return;
 
-    const rating = Number(btn.dataset.fsrs);
     const current = state.flashcards.list[state.flashcards.index];
-    if (!current || !current.cardRef) return;
+    if (!current || !current.cardRef || !isCardDue(current)) return;
 
+    state.flashcards.saving = true;
+    const rating = Number(btn.dataset.fsrs);
     const nextFsrs = scheduleFsrsCard(current.cardRef.fsrs, rating);
     current.cardRef.fsrs = nextFsrs;
     current.fsrs = nextFsrs;
-
-    await saveUserData();
-    renderShellMeta();
 
     const onlyDue = Boolean($("fsrs-only-due-toggle")?.checked);
     if (onlyDue && rating > 1) {
@@ -3291,6 +3338,13 @@ function setupReviewsEvents() {
       $("fsrs-retention-label").textContent = `Retenção FSRS: ${fsrsStats.retentionRate}% · ${fsrsStats.totalCards} cards no baralho.`;
     }
     renderActiveFlashcard();
+    renderShellMeta();
+
+    try {
+      await saveUserData();
+    } finally {
+      state.flashcards.saving = false;
+    }
   });
 
   $("btn-fc-prev")?.addEventListener("click", () => {
